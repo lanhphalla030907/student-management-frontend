@@ -1,13 +1,22 @@
-import { useSearchParams } from 'react-router'
+import { useState } from 'react'
+import { Link, useSearchParams } from 'react-router'
 import { Badge } from '../../../components/ui/Badge'
 import { Button } from '../../../components/ui/Button'
 import { Card } from '../../../components/ui/Card'
 import { DataTable, type TableColumn } from '../../../components/ui/DataTable'
-import { EmptyState, ErrorState } from '../../../components/ui/Feedback'
+import {
+  Alert,
+  EmptyState,
+  ErrorState,
+} from '../../../components/ui/Feedback'
 import { FormField } from '../../../components/ui/FormField'
 import { PageHeader } from '../../../components/ui/PageHeader'
+import { Pagination } from '../../../components/ui/Pagination'
 import { Select } from '../../../components/ui/Select'
 import { TableSkeleton } from '../../../components/ui/Skeleton'
+import { useAuth } from '../../auth/useAuth'
+import { ClassGroupForm } from '../components/ClassGroupForm'
+import { deleteClassGroup } from '../class-groups-api'
 import { useClassGroups } from '../hooks/useClassGroups'
 import type {
   ClassGroup,
@@ -36,7 +45,12 @@ const classGroupColumns: TableColumn<ClassGroup>[] = [
     header: 'Class group',
     render: (classGroup) => (
       <div>
-        <p className="font-semibold text-ink">{classGroup.name}</p>
+        <Link
+          className="font-medium text-primary hover:underline"
+          to={`/class-groups/${classGroup.id}`}
+        >
+          {classGroup.name}
+        </Link>
         <p className="mt-1 text-xs text-muted">Group #{classGroup.id}</p>
       </div>
     ),
@@ -52,7 +66,9 @@ const classGroupColumns: TableColumn<ClassGroup>[] = [
     key: 'capacity',
     header: 'Capacity',
     render: (classGroup) => (
-      <span className="text-muted">{classGroup.capacity} students</span>
+      <span className="whitespace-nowrap text-muted tabular-nums">
+        {classGroup.capacity}
+      </span>
     ),
   },
   {
@@ -60,6 +76,7 @@ const classGroupColumns: TableColumn<ClassGroup>[] = [
     header: 'Status',
     render: (classGroup) => (
       <Badge
+        className="capitalize"
         variant={
           classGroup.status === 'active'
             ? 'success'
@@ -88,21 +105,55 @@ const classGroupColumns: TableColumn<ClassGroup>[] = [
 
 export function ClassGroupsPage() {
   const [searchParams, setSearchParams] = useSearchParams()
+  const { user } = useAuth()
+  const canManage = user?.role === 'admin'
+  const [isFormOpen, setIsFormOpen] = useState(false)
+  const [formClassGroup, setFormClassGroup] = useState<ClassGroup | null>(null)
+  const [formKey, setFormKey] = useState(0)
+  const [successMessage, setSuccessMessage] = useState<string | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<ClassGroup | null>(null)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
+  const [isDeleting, setIsDeleting] = useState(false)
   const page = readPositiveInteger(searchParams.get('page'), 1)
   const perPage = readPositiveInteger(searchParams.get('per_page'), 10)
   const query: ClassGroupListQuery = { page, perPage }
   const { data, error, isLoading, retry } = useClassGroups(query)
   const pagination = data?.pagination
-  const firstItem =
-    pagination && pagination.total > 0
-      ? (pagination.current_page - 1) * pagination.per_page + 1
-      : 0
-  const lastItem = pagination
-    ? Math.min(
-        pagination.current_page * pagination.per_page,
-        pagination.total,
-      )
-    : 0
+  const columns: TableColumn<ClassGroup>[] = canManage
+    ? [
+        ...classGroupColumns,
+        {
+          key: 'actions',
+          header: 'Actions',
+          className: 'whitespace-nowrap',
+          render: (classGroup) => (
+            <div className="flex items-center gap-1">
+              <Button
+                size="sm"
+                type="button"
+                variant="ghost"
+                onClick={() => openEditForm(classGroup)}
+              >
+                Edit
+              </Button>
+              <Button
+                className="text-danger-600 hover:text-danger-700"
+                size="sm"
+                type="button"
+                variant="ghost"
+                onClick={() => {
+                  setSuccessMessage(null)
+                  setDeleteError(null)
+                  setDeleteTarget(classGroup)
+                }}
+              >
+                Delete
+              </Button>
+            </div>
+          ),
+        },
+      ]
+    : classGroupColumns
 
   function updateQuery(updates: Record<string, string>): void {
     const next = new URLSearchParams(searchParams)
@@ -119,24 +170,140 @@ export function ClassGroupsPage() {
     setSearchParams(next)
   }
 
+  function openCreateForm(): void {
+    setSuccessMessage(null)
+    setDeleteTarget(null)
+    setDeleteError(null)
+    setFormClassGroup(null)
+    setFormKey((key) => key + 1)
+    setIsFormOpen(true)
+  }
+
+  function openEditForm(classGroup: ClassGroup): void {
+    setSuccessMessage(null)
+    setDeleteTarget(null)
+    setDeleteError(null)
+    setFormClassGroup(classGroup)
+    setFormKey((key) => key + 1)
+    setIsFormOpen(true)
+  }
+
+  function closeForm(): void {
+    setIsFormOpen(false)
+    setFormClassGroup(null)
+    setFormKey((key) => key + 1)
+  }
+
+  function handleSaved(message: string): void {
+    setSuccessMessage(message)
+    closeForm()
+    retry()
+  }
+
+  async function handleDelete(): Promise<void> {
+    if (!deleteTarget || isDeleting) {
+      return
+    }
+
+    setIsDeleting(true)
+    setDeleteError(null)
+
+    try {
+      await deleteClassGroup(deleteTarget.id)
+      setSuccessMessage('Class group deleted successfully.')
+      setDeleteTarget(null)
+      retry()
+    } catch (error) {
+      setDeleteError(
+        error instanceof Error
+          ? error.message
+          : 'The class group could not be deleted. Please try again.',
+      )
+    } finally {
+      setIsDeleting(false)
+    }
+  }
+
   return (
     <>
       <PageHeader
-        eyebrow="Directory"
+        eyebrow="Academics"
         title="Class groups"
         description="Review class group capacity, status, and record details."
+        actions={
+          <div className="flex flex-wrap items-center gap-3">
+            {data && (
+              <Badge dot={false} variant="neutral">
+                {data.pagination.total} class groups
+              </Badge>
+            )}
+            {canManage && (
+              <Button
+                disabled={isDeleting}
+                type="button"
+                onClick={openCreateForm}
+              >
+                Create class group
+              </Button>
+            )}
+          </div>
+        }
       />
 
-      <Card className="mb-6 flex flex-col gap-4 p-4 sm:flex-row sm:items-end sm:justify-between sm:p-5">
-        <div>
-          <p className="text-sm font-semibold text-ink">Class groups</p>
-          <p className="mt-1 text-sm text-muted">
-            {data
-              ? `${data.pagination.total} groups in total`
-              : 'Browse the school’s class groups.'}
-          </p>
-        </div>
-        <div className="w-full sm:max-w-44">
+      {successMessage && (
+        <Alert className="mb-6" tone="success">
+          {successMessage}
+        </Alert>
+      )}
+
+      {deleteTarget && (
+        <Alert className="mb-6" tone="warning">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="font-semibold">Delete {deleteTarget.name}?</p>
+              <p className="mt-1 text-xs">
+                Class groups with attendance history cannot be deleted.
+              </p>
+              {deleteError && <p className="mt-2 text-xs">{deleteError}</p>}
+            </div>
+            <div className="flex shrink-0 gap-2">
+              <Button
+                loading={isDeleting}
+                size="sm"
+                type="button"
+                variant="danger"
+                onClick={() => void handleDelete()}
+              >
+                {isDeleting ? 'Deleting…' : 'Delete'}
+              </Button>
+              <Button
+                disabled={isDeleting}
+                size="sm"
+                type="button"
+                variant="secondary"
+                onClick={() => {
+                  setDeleteTarget(null)
+                  setDeleteError(null)
+                }}
+              >
+                Keep class group
+              </Button>
+            </div>
+          </div>
+        </Alert>
+      )}
+
+      {canManage && isFormOpen && (
+        <ClassGroupForm
+          key={formKey}
+          classGroup={formClassGroup}
+          onCancel={closeForm}
+          onSaved={handleSaved}
+        />
+      )}
+
+      <div className="mb-4 flex justify-end">
+        <div className="w-full sm:w-36">
           <FormField label="Per page" htmlFor="class-groups-per-page">
             <Select
               id="class-groups-per-page"
@@ -153,11 +320,11 @@ export function ClassGroupsPage() {
             </Select>
           </FormField>
         </div>
-      </Card>
+      </div>
 
       <Card className="overflow-hidden">
         {isLoading ? (
-          <TableSkeleton columns={6} rows={5} />
+          <TableSkeleton columns={canManage ? 7 : 6} rows={5} />
         ) : error ? (
           <div className="p-5">
             <ErrorState
@@ -174,53 +341,22 @@ export function ClassGroupsPage() {
         ) : data ? (
           <>
             <DataTable
-              caption="Class groups"
-              columns={classGroupColumns}
+              caption="Classes and groups"
+              columns={columns}
               rows={data.data}
               getRowKey={(classGroup) => classGroup.id}
             />
             {pagination && (
-              <div className="flex flex-col gap-3 border-t border-line/50 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-                <p className="text-sm text-muted">
-                  Showing {firstItem}–{lastItem} of {pagination.total}
-                </p>
-                <div className="flex items-center justify-between gap-3 sm:justify-end">
-                  <Button
-                    disabled={pagination.current_page <= 1}
-                    size="sm"
-                    type="button"
-                    variant="secondary"
-                    onClick={() =>
-                      updateQuery({
-                        page: String(pagination.current_page - 1),
-                      })
-                    }
-                  >
-                    Previous
-                  </Button>
-                  <span
-                    aria-live="polite"
-                    className="whitespace-nowrap text-sm text-muted"
-                  >
-                    Page {pagination.current_page} of {pagination.last_page}
-                  </span>
-                  <Button
-                    disabled={
-                      pagination.current_page >= pagination.last_page
-                    }
-                    size="sm"
-                    type="button"
-                    variant="secondary"
-                    onClick={() =>
-                      updateQuery({
-                        page: String(pagination.current_page + 1),
-                      })
-                    }
-                  >
-                    Next
-                  </Button>
-                </div>
-              </div>
+              <Pagination
+                currentPage={pagination.current_page}
+                label="Class group pagination"
+                lastPage={pagination.last_page}
+                onPageChange={(nextPage) =>
+                  updateQuery({ page: String(nextPage) })
+                }
+                perPage={pagination.per_page}
+                total={pagination.total}
+              />
             )}
           </>
         ) : null}

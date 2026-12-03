@@ -1,6 +1,9 @@
 import { Navigate, Outlet, useLocation } from 'react-router'
 import { ErrorState, LoadingState } from '../../../components/ui/Feedback'
 import { useAuth } from '../useAuth'
+import type { RoutePermission } from '../role-access'
+import { canAccessRoute } from '../role-access'
+import { ForbiddenPage } from '../pages/AccessPages'
 
 export function RequireAuth() {
   const auth = useAuth()
@@ -52,6 +55,20 @@ export function GuestOnly() {
 
   if (auth.status === 'authenticated') {
     return <Navigate to="/" replace />
+  }
+
+  return <Outlet />
+}
+
+export function RequireRole({ route }: { route: RoutePermission }) {
+  const auth = useAuth()
+
+  if (auth.status !== 'authenticated' || !auth.user) {
+    return <Navigate to="/login" replace />
+  }
+
+  if (!canAccessRoute(route, auth.user.role)) {
+    return <ForbiddenPage />
   }
 
   return <Outlet />

@@ -1,41 +1,52 @@
-import { useState } from 'react'
-import { useNavigate } from 'react-router'
-import { Button } from '../ui/Button'
+import { useLocation } from 'react-router'
+
 import { useAuth } from '../../features/auth/useAuth'
+import { Breadcrumb } from '../ui/Breadcrumb'
+import { MenuIcon } from '../ui/icons'
+import { getCurrentNavContext } from './navigation'
+import { UserMenu } from './UserMenu'
 
-export function AppHeader() {
-  const { user, logout } = useAuth()
-  const navigate = useNavigate()
-  const [isLoggingOut, setIsLoggingOut] = useState(false)
+interface AppHeaderProps {
+  isNavigationOpen: boolean
+  onOpenNavigation: () => void
+}
 
-  async function handleLogout() {
-    setIsLoggingOut(true)
-    await logout()
-    navigate('/login', { replace: true })
-  }
+export function AppHeader({
+  isNavigationOpen,
+  onOpenNavigation,
+}: AppHeaderProps) {
+  const { user } = useAuth()
+  const location = useLocation()
+  const context = getCurrentNavContext(location.pathname, user?.role ?? null)
+  const currentLabel = context?.label ?? 'School Management'
+  const breadcrumbItems = context
+    ? [{ label: context.groupLabel }, { label: context.label }]
+    : [{ label: 'School Management' }]
 
   return (
-    <header className="flex min-h-[4.5rem] items-center justify-between gap-4 border-b border-line bg-surface px-4 sm:px-6 lg:px-10">
-      <div className="min-w-0">
-        <p className="text-xs font-medium text-muted sm:text-sm">
-          Private school management
-        </p>
-        {user && (
-          <p className="mt-0.5 truncate text-sm font-semibold text-ink">
-            Welcome back, {user.name}
+    <header className="sticky top-0 z-30 border-b border-line bg-surface">
+      <div className="mx-auto flex h-16 w-full max-w-[1440px] items-center gap-3 px-4 sm:px-6 lg:px-8 xl:px-10">
+        <button
+          aria-controls="mobile-navigation"
+          aria-expanded={isNavigationOpen}
+          aria-haspopup="dialog"
+          aria-label="Open navigation"
+          className="grid size-10 shrink-0 place-items-center rounded-control border border-line text-muted transition-colors hover:bg-canvas hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary lg:hidden"
+          onClick={onOpenNavigation}
+          type="button"
+        >
+          <MenuIcon className="size-5" />
+        </button>
+
+        <div className="min-w-0 flex-1">
+          <Breadcrumb className="hidden sm:block" items={breadcrumbItems} />
+          <p className="truncate text-sm font-semibold text-ink sm:hidden">
+            {currentLabel}
           </p>
-        )}
+        </div>
+
+        <UserMenu />
       </div>
-      <Button
-        className="shrink-0"
-        type="button"
-        size="sm"
-        variant="secondary"
-        onClick={() => void handleLogout()}
-        disabled={isLoggingOut}
-      >
-        {isLoggingOut ? 'Signing out…' : 'Sign out'}
-      </Button>
     </header>
   )
 }

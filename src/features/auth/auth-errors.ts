@@ -5,6 +5,10 @@ export interface ApiErrorDetails {
   fieldErrors: Record<string, string>
 }
 
+export function isApiStatusError(error: unknown, status: number): boolean {
+  return error instanceof ApiError && error.status === status
+}
+
 export function getApiErrorDetails(error: unknown): ApiErrorDetails {
   if (error instanceof ApiError) {
     const fieldErrors = Object.fromEntries(

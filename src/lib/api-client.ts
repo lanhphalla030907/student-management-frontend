@@ -1,4 +1,4 @@
-import { getAuthToken } from './auth-token'
+import { getAuthToken, invalidateAuthSession } from './auth-token'
 
 type ApiRequestOptions = Omit<RequestInit, 'body'> & {
   body?: unknown
@@ -54,6 +54,10 @@ function unwrapResponse<T>(data: unknown): T {
   const isResourceEnvelope = Object.keys(data).every((key) =>
     ['data', 'links', 'meta'].includes(key),
   )
+
+  if (isApiEnvelope && Object.hasOwn(data, 'pagination')) {
+    return data as T
+  }
 
   return (isApiEnvelope || isResourceEnvelope ? data.data : data) as T
 }
@@ -120,6 +124,10 @@ export async function apiRequest<T>(
   }
 
   if (!response.ok) {
+    if (response.status === 401) {
+      invalidateAuthSession()
+    }
+
     throw new ApiError(response.status, data)
   }
 

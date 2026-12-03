@@ -1,4 +1,4 @@
-import { useState, useRef, type FormEvent, type KeyboardEvent } from 'react'
+import { useEffect, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { Alert } from '../../../components/ui/Feedback'
 import { Button } from '../../../components/ui/Button'
@@ -22,7 +22,6 @@ export function LoginPage() {
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [remember, setRemember] = useState(true)
   const [showPassword, setShowPassword] = useState(false)
   const [capsLock, setCapsLock] = useState(false)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
@@ -30,12 +29,21 @@ export function LoginPage() {
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [attempts, setAttempts] = useState(0)
   const [lockUntil, setLockUntil] = useState<number | null>(null)
+  const [now, setNow] = useState(0)
 
-  const passwordRef = useRef<HTMLInputElement>(null)
   const from = (location.state as RedirectState | null)?.from?.pathname ?? '/'
 
-  const isLocked = lockUntil !== null && Date.now() < lockUntil
-  const remaining = isLocked ? Math.ceil((lockUntil! - Date.now()) / 1000) : 0
+  useEffect(() => {
+    if (lockUntil === null || now >= lockUntil) {
+      return
+    }
+
+    const timeout = window.setTimeout(() => setNow(Date.now()), 1000)
+    return () => window.clearTimeout(timeout)
+  }, [lockUntil, now])
+
+  const isLocked = lockUntil !== null && now < lockUntil
+  const remaining = isLocked ? Math.ceil((lockUntil - now) / 1000) : 0
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -47,7 +55,7 @@ export function LoginPage() {
     auth.clearNotice()
 
     try {
-      await auth.login({ email, password, remember })
+      await auth.login({ email, password })
       setAttempts(0)
       navigate(from, { replace: true })
     } catch (error) {
@@ -58,7 +66,9 @@ export function LoginPage() {
       const next = attempts + 1
       setAttempts(next)
       if (next >= MAX_ATTEMPTS) {
-        setLockUntil(Date.now() + LOCKOUT_SECONDS * 1000)
+        const currentTime = Date.now()
+        setNow(currentTime)
+        setLockUntil(currentTime + LOCKOUT_SECONDS * 1000)
         setAttempts(0)
       }
     } finally {
@@ -104,7 +114,7 @@ export function LoginPage() {
 
       {/* ── Error: login failed ────────────────────────────────── */}
       {errorMessage && (
-        <Alert className="mb-5" tone="error" role="alert">
+        <Alert className="mb-5" tone="error">
           <div className="flex items-start gap-2.5">
             <svg
               aria-hidden="true"
@@ -174,7 +184,6 @@ export function LoginPage() {
 
           <div className="relative">
             <Input
-              ref={passwordRef}
               autoComplete="current-password"
               id="password"
               name="password"
@@ -222,17 +231,6 @@ export function LoginPage() {
             </p>
           )}
         </div>
-
-        {/* ── Remember me ────────────────────────────────────────── */}
-        <label className="flex cursor-pointer select-none items-center gap-2.5 text-sm text-ink">
-          <input
-            type="checkbox"
-            checked={remember}
-            onChange={(e) => setRemember(e.target.checked)}
-            className="size-4 rounded border-line text-brand-600 accent-brand-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
-          />
-          Keep me signed in on this device
-        </label>
 
         {/* ── Submit ─────────────────────────────────────────────── */}
         <Button

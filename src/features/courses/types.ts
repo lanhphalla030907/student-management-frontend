@@ -12,7 +12,14 @@ export interface Course {
   title: string
   code: string
   description: string | null
-  credits: number
+  credits: number | null
+}
+
+export interface CourseInput {
+  title: string
+  code: string
+  description: string | null
+  credits?: number
 }
 
 export interface CoursePagination {

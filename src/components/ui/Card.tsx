@@ -4,9 +4,12 @@ interface CardProps extends HTMLAttributes<HTMLElement> {
   children: ReactNode
 }
 
-export function Card({ className = '', children }: CardProps) {
+export function Card({ className = '', children, ...props }: CardProps) {
   return (
-    <section className={`rounded-xl border border-line/50 bg-surface ${className}`}>
+    <section
+      className={`rounded-card border border-line bg-surface ${className}`}
+      {...props}
+    >
       {children}
     </section>
   )

@@ -1,144 +1,225 @@
+import { useEffect, useRef } from 'react'
 import { NavLink } from 'react-router'
 
-type NavItem = {
-  to: string
-  label: string
-  icon: React.ReactNode
-  end?: boolean
+import { useAuth } from '../../features/auth/useAuth'
+import type { AuthUser, UserRole } from '../../features/auth/types'
+import { CloseIcon, LogoutIcon } from '../ui/icons'
+import {
+  getNavLabel,
+  getRoleLabel,
+  getVisibleNavGroups,
+} from './navigation'
+
+interface AppSidebarProps {
+  mobileOpen: boolean
+  onMobileClose: () => void
 }
 
-const navItems: NavItem[] = [
-  {
-    to: '/',
-    label: 'Overview',
-    end: true,
-    icon: (
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="size-5">
-        <path strokeLinecap="round" strokeLinejoin="round" d="M3 12l9-9 9 9M5 10v10a1 1 0 001 1h4v-6h4v6h4a1 1 0 001-1V10" />
-      </svg>
-    ),
-  },
-  {
-    to: '/students',
-    label: 'Students',
-    icon: (
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="size-5">
-        <path strokeLinecap="round" strokeLinejoin="round" d="M17 20v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2M13 7a4 4 0 11-8 0 4 4 0 018 0zM23 20v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75" />
-      </svg>
-    ),
-  },
-  {
-    to: '/class-groups',
-    label: 'Class groups',
-    icon: (
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="size-5">
-        <path strokeLinecap="round" strokeLinejoin="round" d="M19 21v-2a4 4 0 00-4-4H9a4 4 0 00-4 4v2M12 11a4 4 0 100-8 4 4 0 000 8z" />
-      </svg>
-    ),
-  },
-  {
-    to: '/courses',
-    label: 'Courses',
-    icon: (
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="size-5">
-        <path strokeLinecap="round" strokeLinejoin="round" d="M4 5.5A2.5 2.5 0 016.5 3H20v16H6.5A2.5 2.5 0 014 16.5v-11zM4 16.5A2.5 2.5 0 016.5 14H20M8 7h8M8 10h6" />
-      </svg>
-    ),
-  },
-]
+function initialsFor(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean)
 
-export function AppSidebar() {
+  if (parts.length === 0) {
+    return 'U'
+  }
+
+  return parts
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? '')
+    .join('')
+}
+
+function Brand() {
   return (
-    <aside
-      id="sidebar"
-      className="
-        flex shrink-0 items-center justify-between gap-4 border-b border-line bg-surface px-4 py-3
-        transition-colors duration-200
-        md:sticky md:top-0 md:h-screen md:w-72 md:flex-col md:items-stretch md:justify-start md:border-b-0 md:border-r md:px-0 md:py-0
-      "
-    >
-      {/* Brand */}
-      <div className="flex items-center gap-3 md:border-b md:border-line md:px-6 md:py-5">
-        <div
-          aria-hidden="true"
-          className="grid size-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-brand-500 to-brand-700 text-base font-bold text-white shadow-sm shadow-brand-600/30"
-        >
-          S
-        </div>
-        <div className="min-w-0">
-          <p className="truncate text-sm font-bold tracking-tight text-ink">School Management</p>
-          <p className="truncate text-xs text-muted">Administration</p>
-        </div>
+    <div className="flex min-w-0 items-center gap-3">
+      <span
+        aria-hidden="true"
+        className="grid size-9 shrink-0 place-items-center rounded-control bg-primary text-sm font-semibold text-white"
+      >
+        S
+      </span>
+      <div className="min-w-0">
+        <p className="truncate text-sm font-semibold tracking-tight text-ink">
+          School Management
+        </p>
+        <p className="truncate text-xs leading-6 text-muted" lang="km">
+          ការគ្រប់គ្រងសាលារៀន
+        </p>
+      </div>
+    </div>
+  )
+}
+
+interface SidebarPanelProps {
+  user: AuthUser | null
+  onClose?: () => void
+}
+
+function SidebarPanel({ user, onClose }: SidebarPanelProps) {
+  const { logout } = useAuth()
+  const role: UserRole | null = user?.role ?? null
+  const groups = getVisibleNavGroups(role)
+  const name = user?.name ?? 'Account'
+  const roleLabel = getRoleLabel(role)
+
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="flex items-center gap-3 border-b border-line px-5 py-4">
+        <Brand />
+        {onClose ? (
+          <button
+            aria-label="Close navigation"
+            className="ml-auto grid size-10 shrink-0 place-items-center rounded-control text-muted transition-colors hover:bg-canvas hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            onClick={onClose}
+            type="button"
+          >
+            <CloseIcon className="size-4.5" />
+          </button>
+        ) : null}
       </div>
 
-      {/* Nav links */}
+      {/*
+        SCROLLBAR FIX:
+        - `sidebar-scroll` is a custom class we'll define in CSS below.
+        - It hides the scrollbar track by making it transparent,
+          and makes the thumb thin, rounded, and subtle (light gray),
+          turning darker on hover.
+        - `overscroll-contain` prevents scroll chaining.
+      */}
       <nav
         aria-label="Main navigation"
-        className="flex items-center gap-1 md:flex-col md:items-stretch md:gap-1 md:overflow-y-auto md:px-3 md:py-4"
+        className="sidebar-scroll flex-1 overflow-y-auto overscroll-contain px-3 py-4"
       >
-        <p className="hidden px-3 pb-2 text-[11px] font-semibold uppercase tracking-wider text-muted/70 md:block">
-          Menu
-        </p>
+        {groups.length === 0 ? (
+          <p className="px-3 py-2 text-sm leading-6 text-muted">
+            No school-management areas are available for this account.
+          </p>
+        ) : (
+          groups.map((group) => (
+            <div className="mb-5 last:mb-0" key={group.label}>
+              <h2 className="px-3 pb-2 text-xs font-medium uppercase tracking-[0.08em] text-muted">
+                {group.label}
+              </h2>
+              <ul className="space-y-0.5">
+                {group.items.map((item) => {
+                  const Icon = item.icon
+                  const label = getNavLabel(item, role)
 
-        {navItems.map((item) => (
-          <NavLink
-            key={item.to}
-            to={item.to}
-            end={item.end}
-            className={({ isActive }) =>
-              `group relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-all duration-150
-               focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600
-               ${
-                 isActive
-                   ? 'bg-brand-50 text-brand-700 shadow-sm'
-                   : 'text-muted hover:bg-slate-100/70 hover:text-ink'
-               }`
-            }
-          >
-            {({ isActive }) => (
-              <>
-                {/* Active indicator bar */}
-                <span
-                  aria-hidden="true"
-                  className={`absolute left-0 top-1/2 hidden h-6 w-1 -translate-y-1/2 rounded-r-full bg-brand-600 transition-opacity md:block ${
-                    isActive ? 'opacity-100' : 'opacity-0'
-                  }`}
-                />
-                <span
-                  className={`shrink-0 transition-colors ${
-                    isActive ? 'text-brand-600' : 'text-slate-400 group-hover:text-slate-600'
-                  }`}
-                >
-                  {item.icon}
-                </span>
-                <span className="truncate">{item.label}</span>
-              </>
-            )}
-          </NavLink>
-        ))}
+                  return (
+                    <li key={`${group.label}-${item.to}`}>
+                      <NavLink
+                        className={({ isActive }) =>
+                          `group relative flex min-h-10 items-center gap-3 rounded-control px-3 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary lg:min-h-9 ${
+                            isActive
+                              ? 'bg-primary-soft text-primary'
+                              : 'text-muted hover:bg-canvas hover:text-ink'
+                          }`
+                        }
+                        end={item.end}
+                        onClick={onClose}
+                        to={item.to}
+                      >
+                        {({ isActive }) => (
+                          <>
+                            <span
+                              aria-hidden="true"
+                              className={`absolute left-0 top-1/2 h-5 w-0.5 -translate-y-1/2 rounded-full ${
+                                isActive ? 'bg-primary' : 'bg-transparent'
+                              }`}
+                            />
+                            <Icon
+                              className={`size-4.5 shrink-0 ${
+                                isActive
+                                  ? 'text-primary'
+                                  : 'text-muted group-hover:text-ink'
+                              }`}
+                            />
+                            <span className="truncate">{label}</span>
+                          </>
+                        )}
+                      </NavLink>
+                    </li>
+                  )
+                })}
+              </ul>
+            </div>
+          ))
+        )}
       </nav>
 
-      {/* User footer (hidden on mobile) */}
-      <div className="mt-auto hidden border-t border-line p-3 md:block">
-        <div className="flex items-center gap-3 rounded-lg px-2 py-2 transition-colors hover:bg-slate-100/70">
-          <div className="grid size-9 shrink-0 place-items-center rounded-full bg-brand-100 text-sm font-semibold text-brand-700">
-            AD
-          </div>
+      <div className="mt-auto border-t border-line p-3">
+        <div className="flex items-center gap-3 rounded-control px-2 py-2">
+          <span
+            aria-hidden="true"
+            className="grid size-9 shrink-0 place-items-center rounded-full bg-canvas text-xs font-semibold text-muted"
+          >
+            {initialsFor(name)}
+          </span>
           <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-medium text-ink">Admin User</p>
-            <p className="truncate text-xs text-muted">admin@school.edu</p>
+            <p className="truncate text-sm font-medium text-ink">{name}</p>
+            <p className="truncate text-xs text-muted">
+              {user?.email ?? roleLabel}
+            </p>
           </div>
           <button
-            type="button"
             aria-label="Sign out"
-            className="rounded-md p-1.5 text-muted transition-colors hover:bg-slate-200/60 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
+            className="grid size-10 shrink-0 place-items-center rounded-control text-muted transition-colors hover:bg-canvas hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary lg:size-9"
+            onClick={() => void logout()}
+            type="button"
           >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="size-4">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
-            </svg>
+            <LogoutIcon className="size-4" />
           </button>
         </div>
       </div>
-    </aside>
+    </div>
+  )
+}
+
+export function AppSidebar({ mobileOpen, onMobileClose }: AppSidebarProps) {
+  const { user } = useAuth()
+  const dialogRef = useRef<HTMLDialogElement>(null)
+
+  useEffect(() => {
+    const dialog = dialogRef.current
+
+    if (!dialog) {
+      return
+    }
+
+    if (mobileOpen) {
+      if (!dialog.open) {
+        dialog.showModal()
+      }
+    } else if (dialog.open) {
+      dialog.close()
+    }
+  }, [mobileOpen])
+
+  return (
+    <>
+      <aside
+        aria-label="Application sidebar"
+        className="hidden lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-sidebar lg:shrink-0 lg:flex-col lg:border-r lg:border-line lg:bg-surface"
+      >
+        <SidebarPanel user={user} />
+      </aside>
+
+      <dialog
+        aria-labelledby="mobile-navigation-title"
+        className="app-drawer fixed inset-y-0 left-0 m-0 h-dvh max-h-none w-sidebar max-w-[calc(100vw-3rem)] border-0 bg-surface p-0 shadow-[var(--shadow-dialog)]"
+        id="mobile-navigation"
+        onClick={(event) => {
+          if (event.target === event.currentTarget) {
+            onMobileClose()
+          }
+        }}
+        onClose={onMobileClose}
+        ref={dialogRef}
+      >
+        <h2 className="sr-only" id="mobile-navigation-title">
+          Main navigation
+        </h2>
+        <SidebarPanel onClose={onMobileClose} user={user} />
+      </dialog>
+    </>
   )
 }

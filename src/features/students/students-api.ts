@@ -1,5 +1,5 @@
 import { apiRequest } from '../../lib/api-client'
-import type { StudentListData, StudentListQuery } from './types'
+import type { Student, StudentListData, StudentListQuery } from './types'
 
 export function getStudents(
   query: StudentListQuery,
@@ -20,6 +20,15 @@ export function getStudents(
   }
 
   return apiRequest<StudentListData>(`students?${params.toString()}`, {
+    signal,
+  })
+}
+
+export function getStudent(
+  studentId: string,
+  signal?: AbortSignal,
+): Promise<Student> {
+  return apiRequest<Student>(`students/${encodeURIComponent(studentId)}`, {
     signal,
   })
 }

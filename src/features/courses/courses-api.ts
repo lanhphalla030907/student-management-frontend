@@ -1,5 +1,40 @@
 import { apiRequest } from '../../lib/api-client'
-import type { CourseListData, CourseListQuery } from './types'
+import type {
+  Course,
+  CourseInput,
+  CourseListData,
+  CourseListQuery,
+} from './types'
+
+export function getCourse(
+  id: number,
+  signal?: AbortSignal,
+): Promise<Course> {
+  return apiRequest<Course>(`course/${id}`, { signal })
+}
+
+export function createCourse(input: CourseInput): Promise<Course> {
+  return apiRequest<Course>('course', {
+    method: 'POST',
+    body: input,
+  })
+}
+
+export function updateCourse(
+  id: number,
+  input: CourseInput,
+): Promise<Course> {
+  return apiRequest<Course>(`course/${id}`, {
+    method: 'PUT',
+    body: input,
+  })
+}
+
+export function deleteCourse(id: number): Promise<null> {
+  return apiRequest<null>(`course/${id}`, {
+    method: 'DELETE',
+  })
+}
 
 export function getCourses(
   query: CourseListQuery,

@@ -6,6 +6,39 @@ import type {
   AuthUser,
 } from './types'
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
+
+function isUserRole(
+  role: unknown,
+): role is NonNullable<AuthUser['role']> {
+  return (
+    role === 'admin'
+    || role === 'teacher'
+    || role === 'parent'
+    || role === 'user'
+  )
+}
+
+function parseCurrentUser(value: unknown): AuthUser {
+  if (
+    !isRecord(value)
+    || typeof value.id !== 'number'
+    || typeof value.name !== 'string'
+    || typeof value.email !== 'string'
+  ) {
+    throw new Error('The server returned an invalid authenticated user.')
+  }
+
+  return {
+    id: value.id,
+    name: value.name,
+    email: value.email,
+    role: isUserRole(value.role) ? value.role : null,
+  }
+}
+
 export const authService = {
   login(credentials: LoginCredentials): Promise<AuthResponse> {
     return apiRequest<AuthResponse>('login', {
@@ -22,7 +55,7 @@ export const authService = {
   },
 
   currentUser(): Promise<AuthUser> {
-    return apiRequest<AuthUser>('me')
+    return apiRequest<unknown>('me').then(parseCurrentUser)
   },
 
   logout(): Promise<{ message: string }> {

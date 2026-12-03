@@ -13,6 +13,13 @@ export interface ClassGroup {
   updated_at: string | null
 }
 
+export interface ClassGroupInput {
+  name: string
+  code: string
+  capacity?: number
+  status: 'active' | 'inactive'
+}
+
 export interface ClassGroupPagination {
   current_page: number
   last_page: number

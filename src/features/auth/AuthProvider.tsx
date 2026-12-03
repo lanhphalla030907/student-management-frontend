@@ -5,13 +5,13 @@ import {
   useState,
   type PropsWithChildren,
 } from 'react'
-import { ApiError } from '../../lib/api-client'
 import {
+  AUTH_SESSION_INVALIDATED_EVENT,
   clearAuthToken,
   getAuthToken,
   setAuthToken,
 } from '../../lib/auth-token'
-import { getApiErrorDetails } from './auth-errors'
+import { getApiErrorDetails, isApiStatusError } from './auth-errors'
 import { authService } from './auth-service'
 import { AuthContext } from './AuthContext'
 import type {
@@ -27,8 +27,7 @@ type AuthState =
   | { status: 'error'; user: null; error: string }
 
 function getCurrentUserErrorState(error: unknown): AuthState {
-  if (error instanceof ApiError && error.status === 401) {
-    clearAuthToken()
+  if (isApiStatusError(error, 401)) {
     return { status: 'unauthenticated', user: null, error: null }
   }
 
@@ -46,6 +45,27 @@ export function AuthProvider({ children }: PropsWithChildren) {
     error: null,
   }))
   const [notice, setNotice] = useState<string | null>(null)
+
+  useEffect(() => {
+    const handleAuthSessionInvalidated = () => {
+      setState((current) =>
+        current.status === 'unauthenticated'
+          ? current
+          : { status: 'unauthenticated', user: null, error: null },
+      )
+    }
+
+    window.addEventListener(
+      AUTH_SESSION_INVALIDATED_EVENT,
+      handleAuthSessionInvalidated,
+    )
+    return () => {
+      window.removeEventListener(
+        AUTH_SESSION_INVALIDATED_EVENT,
+        handleAuthSessionInvalidated,
+      )
+    }
+  }, [])
 
   const refreshCurrentUser = useCallback(async () => {
     if (!getAuthToken()) {
@@ -89,22 +109,26 @@ export function AuthProvider({ children }: PropsWithChildren) {
     const response = await authService.login(credentials)
     setAuthToken(response.token)
     setNotice(null)
-    setState({
-      status: 'authenticated',
-      user: response.user,
-      error: null,
-    })
+    try {
+      const user = await authService.currentUser()
+      setState({ status: 'authenticated', user, error: null })
+    } catch (error) {
+      setState(getCurrentUserErrorState(error))
+      throw error
+    }
   }, [])
 
   const register = useCallback(async (details: RegistrationDetails) => {
     const response = await authService.register(details)
     setAuthToken(response.token)
     setNotice(null)
-    setState({
-      status: 'authenticated',
-      user: response.user,
-      error: null,
-    })
+    try {
+      const user = await authService.currentUser()
+      setState({ status: 'authenticated', user, error: null })
+    } catch (error) {
+      setState(getCurrentUserErrorState(error))
+      throw error
+    }
   }, [])
 
   const logout = useCallback(async () => {

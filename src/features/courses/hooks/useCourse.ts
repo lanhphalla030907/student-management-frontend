@@ -1,0 +1,59 @@
+import { useCallback, useEffect, useState } from 'react'
+import { getCourse } from '../courses-api'
+import type { Course } from '../types'
+
+type CourseState =
+  | { key: string; status: 'success'; data: Course }
+  | { key: string; status: 'error'; message: string }
+
+function getErrorMessage(error: unknown): string {
+  if (error instanceof Error) {
+    return error.message
+  }
+
+  return 'The course could not be loaded. Please try again.'
+}
+
+export function useCourse(id: number | null) {
+  const [retryCount, setRetryCount] = useState(0)
+  const [state, setState] = useState<CourseState | null>(null)
+  const key = JSON.stringify([id, retryCount])
+
+  useEffect(() => {
+    if (id === null) {
+      return
+    }
+
+    const controller = new AbortController()
+    void getCourse(id, controller.signal).then(
+      (data) => {
+        if (!controller.signal.aborted) {
+          setState({ key, status: 'success', data })
+        }
+      },
+      (error: unknown) => {
+        if (!controller.signal.aborted) {
+          setState({
+            key,
+            status: 'error',
+            message: getErrorMessage(error),
+          })
+        }
+      },
+    )
+
+    return () => controller.abort()
+  }, [id, key])
+
+  const retry = useCallback(() => {
+    setRetryCount((count) => count + 1)
+  }, [])
+  const currentState = state?.key === key ? state : null
+
+  return {
+    data: currentState?.status === 'success' ? currentState.data : null,
+    error: currentState?.status === 'error' ? currentState.message : null,
+    isLoading: id !== null && currentState === null,
+    retry,
+  }
+}

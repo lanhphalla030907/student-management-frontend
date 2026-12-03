@@ -12,19 +12,19 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 const variants: Record<ButtonVariant, string> = {
   primary:
-    'bg-brand-600 text-white rounded-lg font-medium transition-colors focus-visible:outline-brand-600',
+    'border-transparent bg-primary text-white hover:bg-primary-hover active:bg-primary-hover focus-visible:outline-primary',
   secondary:
-    'border border-line/50 bg-surface text-ink rounded-lg font-medium transition-colors focus-visible:outline-brand-600',
+    'border-line bg-surface text-ink hover:bg-canvas active:bg-canvas focus-visible:outline-primary',
   ghost:
-    'text-muted rounded-lg font-medium transition-colors focus-visible:outline-brand-600',
+    'border-transparent text-muted hover:bg-canvas hover:text-ink active:bg-canvas focus-visible:outline-primary',
   danger:
-    'bg-danger-600 text-white rounded-lg font-medium transition-colors focus-visible:outline-danger-600',
+    'border-transparent bg-danger-600 text-white hover:bg-danger-700 active:bg-danger-700 focus-visible:outline-danger-600',
 }
 
 const sizes: Record<ButtonSize, string> = {
   sm: 'min-h-8 px-3 text-xs',
   md: 'min-h-10 px-4 text-sm',
-  lg: 'min-h-12 px-5 text-base',
+  lg: 'min-h-11 px-5 text-sm',
 }
 
 export function Button({
@@ -38,9 +38,9 @@ export function Button({
 }: ButtonProps) {
   return (
     <button
-      disabled={disabled || loading}
       aria-busy={loading || undefined}
-      className={`inline-flex items-center justify-center gap-2 rounded-lg font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-40 ${variants[variant]} ${sizes[size]} ${className}`}
+      className={`inline-flex items-center justify-center gap-2 rounded-control border font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50 ${variants[variant]} ${sizes[size]} ${className}`}
+      disabled={disabled || loading}
       {...props}
     >
       {loading && (

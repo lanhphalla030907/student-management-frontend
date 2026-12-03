@@ -8,14 +8,14 @@ export function Skeleton({ className = '' }: SkeletonProps) {
   return (
     <span
       aria-hidden="true"
-      className={`block animate-pulse rounded-md bg-slate-200 ${className}`}
+      className={`block animate-pulse rounded-md bg-line/70 ${className}`}
     />
   )
 }
 
 export function StatCardSkeleton() {
   return (
-    <Card aria-label="Loading metric" className="p-5">
+    <Card aria-label="Loading metric" className="p-4 sm:p-5">
       <Skeleton className="h-4 w-28" />
       <Skeleton className="mt-4 h-8 w-32" />
       <Skeleton className="mt-3 h-3 w-36" />
@@ -32,7 +32,7 @@ export function TableSkeleton({ rows = 4, columns = 4 }: TableSkeletonProps) {
   return (
     <div
       aria-label="Loading table"
-      className="space-y-4 p-5"
+      className="space-y-4 p-4 sm:p-5"
       role="status"
     >
       <span className="sr-only">Loading table data</span>

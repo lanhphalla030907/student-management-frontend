@@ -1,7 +1,10 @@
+export type UserRole = 'admin' | 'teacher' | 'parent' | 'user'
+
 export interface AuthUser {
   id: number
   name: string
   email: string
+  role: UserRole | null
 }
 
 export interface LoginCredentials {
@@ -18,6 +21,6 @@ export interface RegistrationDetails {
 
 export interface AuthResponse {
   message: string
-  user: AuthUser
+  user: Pick<AuthUser, 'id' | 'name' | 'email'>
   token: string
 }

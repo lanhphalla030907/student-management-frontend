@@ -20,7 +20,7 @@ export function FormField({
 
   return (
     <div className="space-y-1.5">
-      <label className="block text-sm font-semibold text-ink" htmlFor={htmlFor}>
+      <label className="block text-sm font-medium text-ink" htmlFor={htmlFor}>
         {label}
       </label>
       {children}
