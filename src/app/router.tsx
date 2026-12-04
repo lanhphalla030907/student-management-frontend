@@ -18,6 +18,7 @@ import { CourseOfferingsPage } from '../features/course-offerings/pages/CourseOf
 import { EnrollmentsPage } from '../features/enrollments/pages/EnrollmentsPage'
 import { TeachersPage } from '../features/teachers/pages/TeachersPage'
 import { AttendancePage } from '../features/attendance/pages/AttendancePage'
+import { ParentAttendancePage } from '../features/parent-portal/pages/ParentAttendancePage'
 import { AcademicPeriodsPage } from '../features/academic-periods/pages/AcademicPeriodsPage'
 import { StudentDetailPage } from '../features/students/pages/StudentDetailPage'
 import { AssessmentsPage } from '../features/assessments/pages/AssessmentsPage'
@@ -33,6 +34,7 @@ import { InvoiceDetailPage } from '../features/invoices/pages/InvoiceDetailPage'
 import { PaymentsPage } from '../features/payments/pages/PaymentsPage'
 import { PaymentDetailPage } from '../features/payments/pages/PaymentDetailPage'
 import { FinancialReportsPage } from '../features/financial-reports/pages/FinancialReportsPage'
+import { FinancialDashboardPage } from '../features/financial-reports/pages/FinancialDashboardPage'
 
 export const router = createBrowserRouter([
   {
@@ -109,6 +111,15 @@ export const router = createBrowserRouter([
             children: [{ path: 'attendance', element: <AttendancePage /> }],
           },
           {
+            element: <RequireRole route="parentPortal" />,
+            children: [
+              {
+                path: 'parent/attendance',
+                element: <ParentAttendancePage />,
+              },
+            ],
+          },
+          {
             element: <RequireRole route="courses" />,
             children: [
               { path: 'courses', element: <CoursesPage /> },
@@ -152,6 +163,10 @@ export const router = createBrowserRouter([
               { path: 'invoices/:id', element: <InvoiceDetailPage /> },
               { path: 'payments', element: <PaymentsPage /> },
               { path: 'payments/:id', element: <PaymentDetailPage /> },
+              {
+                path: 'financial-dashboard',
+                element: <FinancialDashboardPage />,
+              },
               {
                 path: 'financial-reports',
                 element: <FinancialReportsPage />,

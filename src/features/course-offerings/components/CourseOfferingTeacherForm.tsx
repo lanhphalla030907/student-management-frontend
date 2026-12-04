@@ -1,23 +1,25 @@
 import { type FormEvent, useRef, useState } from 'react'
 import { Badge } from '../../../components/ui/Badge'
 import { Button } from '../../../components/ui/Button'
-import { Card } from '../../../components/ui/Card'
 import {
   Alert,
   ErrorState,
   LoadingState,
 } from '../../../components/ui/Feedback'
 import { FormField } from '../../../components/ui/FormField'
+import { Input } from '../../../components/ui/Input'
 import { Select } from '../../../components/ui/Select'
 import { ApiError } from '../../../lib/api-client'
 import { useTeachers } from '../../teachers/hooks/useTeachers'
 import { assignCourseOfferingTeacher } from '../course-offerings-api'
 import { useCourseOffering } from '../hooks/useCourseOfferings'
 import {
+  getCourseOfferingTeacherInitials,
   getCourseOfferingTeacherName,
   getSubjectTeacherMutationError,
 } from '../subject-teacher-utils'
 import type { CourseOffering } from '../types'
+import { CourseOfferingModal } from './CourseOfferingModal'
 
 interface CourseOfferingTeacherFormProps {
   offeringId: number
@@ -48,16 +50,39 @@ function CourseOfferingTeacherFormBody({
       ? String(offering.teacher.id)
       : '',
   )
+  const [teacherSearch, setTeacherSearch] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({})
   const submissionInProgress = useRef(false)
 
   const teacherOptions = teachers.data?.teachers ?? []
+  const normalizedSearch = teacherSearch.trim().toLowerCase()
+  const visibleTeacherOptions = normalizedSearch
+    ? teacherOptions.filter((teacher) => {
+        const haystack = [
+          teacher.first_name,
+          teacher.last_name,
+          teacher.employee_id,
+          teacher.email,
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase()
+
+        return haystack.includes(normalizedSearch)
+      })
+    : teacherOptions
   const hasActiveTeachers = teacherOptions.length > 0
   const hasTruncatedTeachers =
     teachers.data !== null &&
     teachers.data.pagination.total > teacherOptions.length
+  const effectiveSelectedTeacherId = visibleTeacherOptions.some(
+    (teacher) => String(teacher.id) === selectedTeacherId,
+  )
+    ? selectedTeacherId
+    : ''
+  const modalSubtitle = `${offering.course.title ?? 'Course'} (${offering.course.code ?? '—'}) · ${offering.class_group.name ?? 'Class group'} · ${offering.academic_year}${offering.term ? ` (${offering.term})` : ''}`
 
   function fieldError(field: string): string | undefined {
     return fieldErrors[field]?.join(' ')
@@ -74,7 +99,7 @@ function CourseOfferingTeacherFormBody({
     setFormError(null)
     setFieldErrors({})
 
-    const teacherId = Number(selectedTeacherId)
+    const teacherId = Number(effectiveSelectedTeacherId)
     if (!Number.isInteger(teacherId) || teacherId <= 0) {
       const message = 'Select an active teacher before saving.'
       setFieldErrors({ teacher_id: [message] })
@@ -109,54 +134,54 @@ function CourseOfferingTeacherFormBody({
   }
 
   return (
-    <Card className="mb-6 p-4 sm:p-5">
-      <div className="mb-5 flex items-start justify-between gap-4">
-        <div>
-          <h2
-            className="text-lg font-semibold text-ink"
-            id="course-offering-teacher-form-title"
-          >
-            {isReplacing ? 'Replace subject teacher' : 'Assign subject teacher'}
-          </h2>
-          <p className="mt-1 text-sm text-muted">
-            {offering.course.title ?? 'Course'} ({offering.course.code ?? '—'}) ·{' '}
-            {offering.class_group.name ?? 'Class group'} ·{' '}
-            {offering.academic_year}
-            {offering.term ? ` (${offering.term})` : ''}
-          </p>
-        </div>
-        <Button
-          disabled={isSubmitting}
-          size="sm"
-          type="button"
-          variant="ghost"
-          onClick={onCancel}
-        >
-          Close
-        </Button>
-      </div>
-
-      <div className="mb-4 rounded-control border border-line/70 bg-canvas/60 px-3.5 py-3 text-sm">
-        <p className="text-xs font-medium uppercase tracking-wide text-muted">
-          Current subject teacher
+    <CourseOfferingModal
+      disabled={isSubmitting}
+      maxWidthClassName="max-w-lg"
+      open
+      subtitle={modalSubtitle}
+      title={isReplacing ? 'Replace subject teacher' : 'Assign subject teacher'}
+      onClose={onCancel}
+    >
+      <div className="mb-4 rounded-control border border-line bg-canvas/60 px-3.5 py-3">
+        <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+          Current assignment
         </p>
         {offering.teacher ? (
-          <div className="mt-1 flex flex-wrap items-center gap-2">
-            <span className="font-medium text-ink">
-              {getCourseOfferingTeacherName(offering.teacher)}
+          <div className="mt-2 flex items-center gap-3">
+            <span
+              aria-hidden="true"
+              className={`grid size-9 shrink-0 place-items-center rounded-full text-xs font-semibold ${
+                offering.teacher.status === 'active'
+                  ? 'bg-brand-100 text-brand-700'
+                  : 'bg-warning-100 text-warning-800'
+              }`}
+            >
+              {getCourseOfferingTeacherInitials(offering.teacher)}
             </span>
-            {offering.teacher.employee_id && (
-              <span className="text-xs text-muted">
-                ({offering.teacher.employee_id})
-              </span>
-            )}
-            {offering.teacher.status &&
-              offering.teacher.status !== 'active' && (
-                <Badge variant="warning">{offering.teacher.status}</Badge>
-              )}
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="truncate text-sm font-semibold text-ink">
+                  {getCourseOfferingTeacherName(offering.teacher)}
+                </p>
+                {offering.teacher.status &&
+                  offering.teacher.status !== 'active' && (
+                    <Badge variant="warning">{offering.teacher.status}</Badge>
+                  )}
+              </div>
+              <p className="truncate text-xs text-muted">
+                {offering.teacher.employee_id ??
+                  `Teacher #${offering.teacher.id}`}
+                {offering.teacher.email ? ` · ${offering.teacher.email}` : ''}
+              </p>
+            </div>
           </div>
         ) : (
-          <p className="mt-1 text-muted">No subject teacher assigned yet.</p>
+          <div className="mt-2 flex items-center gap-2">
+            <Badge variant="neutral">Unassigned</Badge>
+            <span className="text-xs text-muted">
+              No subject teacher assigned yet.
+            </span>
+          </div>
         )}
       </div>
 
@@ -185,64 +210,82 @@ function CourseOfferingTeacherFormBody({
       {teachers.isLoading ? (
         <LoadingState label="Loading active teachers…" />
       ) : teachers.error ? null : !hasActiveTeachers ? (
-        <Alert tone="warning">
-          No active teachers are available. Create or activate a teacher before
-          assigning a subject teacher.
-        </Alert>
+        <div className="space-y-4">
+          <Alert tone="warning">
+            No active teachers are available. Create or activate a teacher
+            before assigning a subject teacher.
+          </Alert>
+          <div className="flex justify-end border-t border-line pt-4">
+            <Button type="button" variant="secondary" onClick={onCancel}>
+              Close
+            </Button>
+          </div>
+        </div>
       ) : (
         <form
           aria-busy={isSubmitting}
-          aria-labelledby="course-offering-teacher-form-title"
           className="space-y-4"
           noValidate
           onSubmit={handleSubmit}
         >
-          <div className="max-w-md">
+          {teacherOptions.length > 5 && (
             <FormField
-              error={fieldError('teacher_id')}
-              helperText={
-                hasTruncatedTeachers
+              htmlFor="course-offering-teacher-search"
+              label="Quick filter"
+            >
+              <Input
+                disabled={isSubmitting}
+                id="course-offering-teacher-search"
+                placeholder="Filter active teachers by name, ID, or email…"
+                type="search"
+                value={teacherSearch}
+                onChange={(event) =>
+                  setTeacherSearch(event.currentTarget.value)
+                }
+              />
+            </FormField>
+          )}
+
+          <FormField
+            error={fieldError('teacher_id')}
+            helperText={
+              normalizedSearch
+                ? `Showing ${visibleTeacherOptions.length} of ${teacherOptions.length} active teachers.`
+                : hasTruncatedTeachers
                   ? 'Showing the first 100 active teachers.'
                   : 'Only active teachers can be assigned to a course offering.'
-              }
-              htmlFor="course-offering-teacher-select"
-              label="Subject teacher"
+            }
+            htmlFor="course-offering-teacher-select"
+            label="Active subject teacher"
+          >
+            <Select
+              disabled={isSubmitting}
+              id="course-offering-teacher-select"
+              invalid={Boolean(fieldError('teacher_id'))}
+              name="teacher_id"
+              required
+              value={effectiveSelectedTeacherId}
+              onChange={(event) => {
+                setSelectedTeacherId(event.currentTarget.value)
+                setFormError(null)
+                setFieldErrors({})
+              }}
             >
-              <Select
-                disabled={isSubmitting}
-                id="course-offering-teacher-select"
-                invalid={Boolean(fieldError('teacher_id'))}
-                name="teacher_id"
-                required
-                value={selectedTeacherId}
-                onChange={(event) => {
-                  setSelectedTeacherId(event.currentTarget.value)
-                  setFormError(null)
-                  setFieldErrors({})
-                }}
-              >
-                <option value="" disabled>
-                  Select an active teacher
+              <option value="" disabled>
+                {visibleTeacherOptions.length === 0
+                  ? 'No active teachers match your filter'
+                  : 'Select an active teacher'}
+              </option>
+              {visibleTeacherOptions.map((teacher) => (
+                <option key={teacher.id} value={String(teacher.id)}>
+                  {teacher.first_name} {teacher.last_name} ({teacher.employee_id}
+                  ){offering.teacher_id === teacher.id ? ' — Current' : ''}
                 </option>
-                {teacherOptions.map((teacher) => (
-                  <option key={teacher.id} value={String(teacher.id)}>
-                    {teacher.first_name} {teacher.last_name} (
-                    {teacher.employee_id})
-                    {offering.teacher_id === teacher.id ? ' — Current' : ''}
-                  </option>
-                ))}
-              </Select>
-            </FormField>
-          </div>
+              ))}
+            </Select>
+          </FormField>
 
-          <div className="flex flex-wrap items-center gap-3">
-            <Button loading={isSubmitting} type="submit">
-              {isSubmitting
-                ? 'Saving…'
-                : isReplacing
-                  ? 'Replace teacher'
-                  : 'Assign teacher'}
-            </Button>
+          <div className="flex flex-wrap justify-end gap-3 border-t border-line pt-4">
             <Button
               disabled={isSubmitting}
               type="button"
@@ -251,10 +294,17 @@ function CourseOfferingTeacherFormBody({
             >
               Cancel
             </Button>
+            <Button loading={isSubmitting} type="submit">
+              {isSubmitting
+                ? 'Saving…'
+                : isReplacing
+                  ? 'Save replacement'
+                  : 'Assign teacher'}
+            </Button>
           </div>
         </form>
       )}
-    </Card>
+    </CourseOfferingModal>
   )
 }
 
@@ -267,29 +317,40 @@ export function CourseOfferingTeacherForm({
 
   if (existing.isLoading) {
     return (
-      <Card className="mb-6 p-4 sm:p-5">
+      <CourseOfferingModal
+        maxWidthClassName="max-w-lg"
+        open
+        subtitle="Fetching latest course offering and teacher assignment details."
+        title="Subject teacher assignment"
+        onClose={onCancel}
+      >
         <LoadingState label="Loading course offering details…" />
-      </Card>
+      </CourseOfferingModal>
     )
   }
 
   if (existing.error || !existing.data) {
     return (
-      <Card className="mb-6 p-4 sm:p-5">
+      <CourseOfferingModal
+        maxWidthClassName="max-w-lg"
+        open
+        title="Course offering could not be loaded"
+        onClose={onCancel}
+      >
         <ErrorState
-          title="Course offering could not be loaded"
           description={
             existing.error ??
             'The selected course offering details are unavailable.'
           }
+          title="Unable to open subject teacher assignment"
           onRetry={existing.retry}
         />
-        <div className="mt-4 flex justify-center">
+        <div className="mt-4 flex justify-end border-t border-line pt-4">
           <Button type="button" variant="secondary" onClick={onCancel}>
             Close
           </Button>
         </div>
-      </Card>
+      </CourseOfferingModal>
     )
   }
 

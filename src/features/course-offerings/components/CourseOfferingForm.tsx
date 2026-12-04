@@ -1,9 +1,9 @@
 import { type FormEvent, useRef, useState } from 'react'
 import { Alert } from '../../../components/ui/Feedback'
 import { Button } from '../../../components/ui/Button'
-import { Card } from '../../../components/ui/Card'
 import { FormField } from '../../../components/ui/FormField'
 import { Select } from '../../../components/ui/Select'
+import { CourseOfferingModal } from './CourseOfferingModal'
 import { ApiError } from '../../../lib/api-client'
 import {
   useAcademicYears,
@@ -183,32 +183,18 @@ export function CourseOfferingForm({
   }
 
   return (
-    <Card className="mb-6 p-4 sm:p-5">
-      <div className="mb-5 flex items-start justify-between gap-4">
-        <div>
-          <h2
-            className="text-lg font-semibold text-ink"
-            id="course-offering-form-title"
-          >
-            {isEditing ? 'Edit course offering' : 'Create course offering'}
-          </h2>
-          <p className="mt-1 text-sm text-muted">
-            {isEditing
-              ? 'Update the course, class group, academic period, or status.'
-              : 'Schedule an existing course for a class group and academic period.'}
-          </p>
-        </div>
-        <Button
-          disabled={isSubmitting}
-          size="sm"
-          type="button"
-          variant="ghost"
-          onClick={onCancel}
-        >
-          Close
-        </Button>
-      </div>
-
+    <CourseOfferingModal
+      disabled={isSubmitting}
+      maxWidthClassName="max-w-2xl"
+      open
+      subtitle={
+        isEditing
+          ? 'Update the course, class group, academic period, or status.'
+          : 'Schedule an existing course for a class group and academic period.'
+      }
+      title={isEditing ? 'Edit course offering' : 'Create course offering'}
+      onClose={onCancel}
+    >
       {lookupError && (
         <Alert
           className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
@@ -242,8 +228,7 @@ export function CourseOfferingForm({
 
       <form
         aria-busy={isSubmitting}
-        aria-labelledby="course-offering-form-title"
-        className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3"
+        className="grid grid-cols-1 gap-4 sm:grid-cols-2"
         onSubmit={handleSubmit}
       >
         <fieldset disabled={isSubmitting} className="contents">
@@ -386,7 +371,15 @@ export function CourseOfferingForm({
             </Select>
           </FormField>
 
-          <div className="flex flex-wrap gap-3 sm:col-span-2 xl:col-span-3">
+          <div className="mt-2 flex flex-wrap justify-end gap-3 border-t border-line pt-4 sm:col-span-2">
+            <Button
+              disabled={isSubmitting}
+              type="button"
+              variant="secondary"
+              onClick={onCancel}
+            >
+              Cancel
+            </Button>
             <Button
               disabled={
                 isSubmitting ||
@@ -403,16 +396,9 @@ export function CourseOfferingForm({
                   ? 'Update course offering'
                   : 'Create course offering'}
             </Button>
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={onCancel}
-            >
-              Cancel
-            </Button>
           </div>
         </fieldset>
       </form>
-    </Card>
+    </CourseOfferingModal>
   )
 }

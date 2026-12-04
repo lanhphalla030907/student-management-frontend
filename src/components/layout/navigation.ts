@@ -141,6 +141,12 @@ export const navGroups: NavGroup[] = [
         icon: FinancialIcon,
       },
       {
+        to: '/financial-dashboard',
+        label: 'Financial dashboard',
+        permission: 'financialManagement',
+        icon: FinancialIcon,
+      },
+      {
         to: '/financial-reports',
         label: 'Financial reports',
         permission: 'financialManagement',
@@ -157,6 +163,12 @@ export const navGroups: NavGroup[] = [
         permission: 'parentPortal',
         icon: ParentPortalIcon,
         end: true,
+      },
+      {
+        to: '/parent/attendance',
+        label: 'Attendance',
+        permission: 'parentPortal',
+        icon: AttendanceIcon,
       },
     ],
   },

@@ -3,6 +3,7 @@ import { Card } from '../../../components/ui/Card'
 import { ErrorState, LoadingState } from '../../../components/ui/Feedback'
 import { PageHeader } from '../../../components/ui/PageHeader'
 import { useAuth } from '../../auth/useAuth'
+import { StudentParentsSection } from '../../parents/components/StudentParentsSection'
 import { StudentAvatar } from '../components/StudentAvatar'
 import { useStudent } from '../hooks/useStudent'
 
@@ -123,6 +124,12 @@ export function StudentDetailPage() {
           </div>
         </dl>
       </Card>
+      {user?.role === 'admin' && (
+        <StudentParentsSection
+          canManage
+          studentId={student.data.id}
+        />
+      )}
     </>
   )
 }

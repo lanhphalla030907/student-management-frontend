@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { Badge } from '../../../components/ui/Badge'
 import { Button } from '../../../components/ui/Button'
 import { Card } from '../../../components/ui/Card'
@@ -13,9 +13,18 @@ import { FormField } from '../../../components/ui/FormField'
 import { Input } from '../../../components/ui/Input'
 import { PageHeader } from '../../../components/ui/PageHeader'
 import { Select } from '../../../components/ui/Select'
-import { TableSkeleton } from '../../../components/ui/Skeleton'
+import { StatCardSkeleton, TableSkeleton } from '../../../components/ui/Skeleton'
 import { ForbiddenPage } from '../../auth/pages/AccessPages'
+import {
+  buildDailySummaryMetrics,
+  getRosterHeaderBadges,
+  isDailySummaryEmpty,
+  resolveNextStatus,
+} from '../attendance-utils'
+import { MonthlyAttendanceReport } from '../components/MonthlyAttendanceReport'
+import { StudentHistoryView } from '../components/StudentHistoryView'
 import { useAttendance } from '../hooks/useAttendance'
+import { useMonthlyAttendance } from '../hooks/useMonthlyAttendance'
 import type {
   AttendanceDraft,
   AttendanceRosterItem,
@@ -67,13 +76,9 @@ function getExistingDraft(
 function StatusPill({ status }: { status: AttendanceStatus }) {
   const meta = attendanceStatuses.find((s) => s.value === status)
   return (
-    <span
-      className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold capitalize"
-      data-variant={getAttendanceVariant(status)}
-    >
-      <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-current" />
+    <Badge className="capitalize" variant={getAttendanceVariant(status)}>
       {meta?.label ?? status}
-    </span>
+    </Badge>
   )
 }
 
@@ -81,11 +86,13 @@ function QuickStatusPicker({
   studentName,
   value,
   disabled,
+  allowClear = true,
   onChange,
 }: {
   studentName: string
   value: AttendanceStatus | ''
   disabled?: boolean
+  allowClear?: boolean
   onChange: (next: AttendanceStatus | '') => void
 }) {
   return (
@@ -104,7 +111,9 @@ function QuickStatusPicker({
             aria-checked={selected}
             disabled={disabled}
             title={status.label}
-            onClick={() => onChange(selected ? '' : status.value)}
+            onClick={() =>
+              onChange(resolveNextStatus(value, status.value, allowClear))
+            }
             className={[
               'min-w-9 rounded-md px-2.5 py-1 text-xs font-semibold transition',
               'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1',
@@ -194,57 +203,59 @@ function FilterSummary({
 /* ---------- Page ---------- */
 
 export function AttendancePage() {
-  const attendance = useAttendance()
-  const selectedGroup = attendance.classGroups?.find(
-    (group) => String(group.id) === attendance.selectedClassGroupId,
+  const [activeView, setActiveView] = useState<'daily' | 'monthly' | 'student'>(
+    'daily',
+  )
+  const attendance = useAttendance({ dailyEnabled: activeView === 'daily' })
+  const monthly = useMonthlyAttendance({
+    selectedClassGroupId: attendance.selectedClassGroupId,
+    enabled: activeView === 'monthly',
+  })
+  const selectedGroup = attendance.selectedClassGroup
+  const isInactiveGroup = Boolean(
+    selectedGroup && !attendance.isSelectedClassGroupActive,
   )
   const roster = attendance.roster
+  const dailySummary = attendance.dailySummary
+  const summaryMetrics = useMemo(
+    () => (dailySummary ? buildDailySummaryMetrics(dailySummary) : []),
+    [dailySummary],
+  )
+  const isSummaryEmpty = dailySummary ? isDailySummaryEmpty(dailySummary) : false
+  const rosterHeaderBadges = useMemo(
+    () =>
+      getRosterHeaderBadges({
+        dailySummary,
+        isLoadingSummary: attendance.isLoadingSummary,
+        isInactiveGroup,
+      }),
+    [dailySummary, attendance.isLoadingSummary, isInactiveGroup],
+  )
 
   // The table only renders once BOTH filters are valid
   const hasContext = Boolean(
     attendance.selectedClassGroupId && attendance.attendanceDate,
   )
 
-  const summary = useMemo(() => {
+  const pagePendingCount = useMemo(() => {
     const students = roster?.students ?? []
-    let present = 0
-    let absent = 0
-    let late = 0
-    let excused = 0
-    let recorded = 0
     let pending = 0
 
     for (const item of students) {
-      const status = item.attendance
-        ? getExistingDraft(item, attendance.editDrafts).status
-        : attendance.drafts[item.student.id]?.status
-      if (status) {
-        recorded += 1
-        if (status === 'present') present += 1
-        if (status === 'absent') absent += 1
-        if (status === 'late') late += 1
-        if (status === 'excused') excused += 1
-      } else {
+      if (!item.attendance && !attendance.drafts[item.student.id]?.status) {
         pending += 1
       }
     }
-    return {
-      present,
-      absent,
-      late,
-      excused,
-      recorded,
-      pending,
-      total: students.length,
-    }
-  }, [roster?.students, attendance.drafts, attendance.editDrafts])
 
-  if (attendance.isForbidden) {
+    return pending
+  }, [roster?.students, attendance.drafts])
+
+  if (attendance.classGroupsForbidden && activeView !== 'student') {
     return <ForbiddenPage />
   }
 
   const markAllPresent = () => {
-    if (!roster) return
+    if (!roster || isInactiveGroup) return
     for (const item of roster.students) {
       if (item.attendance) continue
       attendance.setStudentStatus(item.student.id, 'present')
@@ -283,6 +294,14 @@ export function AttendancePage() {
       key: 'attendance',
       header: 'Status',
       render: (item) => {
+        if (isInactiveGroup) {
+          return item.attendance ? (
+            <StatusPill status={item.attendance.status} />
+          ) : (
+            <span className="text-xs text-muted">Not recorded</span>
+          )
+        }
+
         if (item.attendance) {
           const savedAttendance = item.attendance
           const draft = getExistingDraft(item, attendance.editDrafts)
@@ -293,9 +312,12 @@ export function AttendancePage() {
                 studentName={item.student.name}
                 value={draft.status}
                 disabled={attendance.isSaving}
-                onChange={(next) =>
-                  attendance.setExistingStatus(savedAttendance.id, next)
-                }
+                allowClear={false}
+                onChange={(next) => {
+                  if (next) {
+                    attendance.setExistingStatus(savedAttendance.id, next)
+                  }
+                }}
               />
               <div className="flex items-center gap-2 text-xs text-muted">
                 <StatusPill status={savedAttendance.status} />
@@ -324,6 +346,14 @@ export function AttendancePage() {
       key: 'note',
       header: 'Note',
       render: (item) => {
+        if (isInactiveGroup) {
+          return (
+            <span className="text-sm text-muted">
+              {item.attendance?.note?.trim() ? item.attendance.note : '—'}
+            </span>
+          )
+        }
+
         if (item.attendance) {
           const savedAttendance = item.attendance
           const draft = getExistingDraft(item, attendance.editDrafts)
@@ -376,19 +406,81 @@ export function AttendancePage() {
     },
   ]
 
-  const canBulkPresent = !attendance.isSaving && summary.pending > 0 && !!roster
+  const canBulkPresent =
+    !isInactiveGroup && !attendance.isSaving && pagePendingCount > 0 && !!roster
 
   return (
     <>
       <PageHeader
         eyebrow="Teacher workspace"
         title="Student attendance"
-        description="Pick a class group and date, then record attendance for that day."
+        description={
+          activeView === 'daily'
+            ? 'Pick a class group and date, then record attendance for that day.'
+            : activeView === 'monthly'
+              ? 'Review monthly attendance totals and daily breakdowns by class group.'
+              : 'Search for a student to review their attendance statistics and history.'
+        }
+        actions={
+          <div
+            role="tablist"
+            aria-label="Attendance views"
+            className="inline-flex rounded-lg border border-line bg-surface p-1"
+          >
+            <Button
+              type="button"
+              role="tab"
+              aria-selected={activeView === 'daily'}
+              size="sm"
+              variant={activeView === 'daily' ? 'primary' : 'ghost'}
+              disabled={attendance.isSaving}
+              onClick={() => setActiveView('daily')}
+            >
+              Daily attendance
+            </Button>
+            <Button
+              type="button"
+              role="tab"
+              aria-selected={activeView === 'monthly'}
+              size="sm"
+              variant={activeView === 'monthly' ? 'primary' : 'ghost'}
+              disabled={attendance.isSaving}
+              onClick={() => setActiveView('monthly')}
+            >
+              Monthly report
+            </Button>
+            <Button
+              type="button"
+              role="tab"
+              aria-selected={activeView === 'student'}
+              size="sm"
+              variant={activeView === 'student' ? 'primary' : 'ghost'}
+              disabled={attendance.isSaving}
+              onClick={() => setActiveView('student')}
+            >
+              Student history
+            </Button>
+          </div>
+        }
       />
 
-      {/* =========================================================
-          STEP 1 — Context / filters (always visible, on top)
-          ========================================================= */}
+      {activeView === 'monthly' ? (
+        <MonthlyAttendanceReport
+          classGroups={attendance.classGroups}
+          isLoadingClassGroups={attendance.isLoadingClassGroups}
+          classGroupsError={attendance.classGroupsError}
+          retryClassGroups={attendance.retryClassGroups}
+          selectedClassGroupId={attendance.selectedClassGroupId}
+          onSelectClassGroup={attendance.selectClassGroup}
+          monthly={monthly}
+        />
+      ) : activeView === 'student' ? (
+        <StudentHistoryView />
+      ) : (
+        <>
+          {/* =========================================================
+              STEP 1 — Context / filters (always visible, on top)
+              ========================================================= */}
       <Card className="mb-6 p-4 sm:p-5">
         <div className="mb-4 flex items-center gap-3">
           <span
@@ -432,9 +524,11 @@ export function AttendancePage() {
                     attendance.selectClassGroup(event.currentTarget.value)
                   }
                 >
+                  <option value="">Select a class group</option>
                   {attendance.classGroups?.map((group) => (
                     <option key={group.id} value={group.id}>
                       {group.name} ({group.code})
+                      {group.status !== 'active' ? ' — Inactive' : ''}
                     </option>
                   ))}
                 </Select>
@@ -461,10 +555,7 @@ export function AttendancePage() {
                   groupName={selectedGroup.name}
                   groupCode={selectedGroup.code}
                   date={attendance.attendanceDate}
-                  onReset={() => {
-                    attendance.selectClassGroup('')
-                    attendance.selectAttendanceDate('')
-                  }}
+                  onReset={attendance.resetFilters}
                 />
               </div>
             )}
@@ -502,6 +593,91 @@ export function AttendancePage() {
         </Card>
       ) : null}
 
+      {hasContext && selectedGroup && !(attendance.rosterForbidden && attendance.summaryForbidden) && (
+        <Card aria-label="Daily attendance summary" className="mb-6 p-4 sm:p-5">
+          <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2 className="text-sm font-bold text-ink">
+                Daily attendance summary
+              </h2>
+              <p className="mt-0.5 text-xs text-muted">
+                {dailySummary
+                  ? `${dailySummary.class_group.name} (${dailySummary.class_group.code}) · ${dailySummary.date}`
+                  : `${selectedGroup.name} (${selectedGroup.code}) · ${attendance.attendanceDate}`}
+              </p>
+            </div>
+            {dailySummary && (
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge variant="neutral">
+                  {dailySummary.summary.total_records} recorded
+                </Badge>
+                {!isInactiveGroup && (
+                  <Badge
+                    variant={
+                      dailySummary.summary.unrecorded_students === 0
+                        ? 'success'
+                        : 'warning'
+                    }
+                  >
+                    {dailySummary.summary.unrecorded_students === 0
+                      ? 'All recorded'
+                      : `${dailySummary.summary.unrecorded_students} unrecorded`}
+                  </Badge>
+                )}
+              </div>
+            )}
+          </div>
+
+          {attendance.isLoadingSummary ? (
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+              {Array.from({ length: 6 }, (_, index) => (
+                <StatCardSkeleton key={index} />
+              ))}
+            </div>
+          ) : attendance.summaryForbidden ? (
+            <ErrorState
+              title="Daily summary access denied"
+              description={
+                attendance.summaryForbiddenMessage ||
+                'You do not have permission to view the attendance summary for this class group and date.'
+              }
+              onRetry={attendance.retrySummary}
+            />
+          ) : attendance.summaryError ? (
+            <ErrorState
+              title="Daily summary could not be loaded"
+              description={attendance.summaryError}
+              onRetry={attendance.retrySummary}
+            />
+          ) : dailySummary ? (
+            <>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+                {summaryMetrics.map((metric) => (
+                  <div
+                    key={metric.key}
+                    className="rounded-card border border-line bg-canvas/50 p-3.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <Badge variant={metric.variant}>{metric.label}</Badge>
+                    </div>
+                    <p className="mt-2.5 text-2xl font-semibold tracking-tight text-ink tabular-nums">
+                      {metric.value}
+                    </p>
+                    <p className="mt-1 text-xs text-muted">{metric.detail}</p>
+                  </div>
+                ))}
+              </div>
+              {isSummaryEmpty && (
+                <p className="mt-3 text-xs text-muted" role="status">
+                  No attendance records or expected active students were found
+                  for this class group on this date.
+                </p>
+              )}
+            </>
+          ) : null}
+        </Card>
+      )}
+
       {hasContext && selectedGroup && (
         <Card className="overflow-hidden">
           {/* Header with step number */}
@@ -515,53 +691,29 @@ export function AttendancePage() {
               </span>
               <div>
                 <h2 className="font-bold text-ink">
-                  Record attendance — {selectedGroup.name}
+                  {isInactiveGroup ? 'Attendance history' : 'Record attendance'} —{' '}
+                  {selectedGroup.name}
                 </h2>
                 <p className="mt-1 text-sm text-muted">
                   {selectedGroup.code} · {attendance.attendanceDate}
                 </p>
               </div>
             </div>
-            {roster && (
-              <div className="flex flex-wrap items-center gap-2 sm:pl-10">
-                <Badge variant="info">
-                  {roster.pagination.total} students
+            <div className="flex flex-wrap items-center gap-2 sm:pl-10">
+              {isInactiveGroup && <Badge variant="neutral">Inactive</Badge>}
+              {rosterHeaderBadges.map((badge) => (
+                <Badge key={badge.key} variant={badge.variant}>
+                  {badge.label}
                 </Badge>
-                <Badge
-                  variant={summary.pending === 0 ? 'success' : 'warning'}
-                >
-                  {summary.pending === 0
-                    ? 'All recorded'
-                    : `${summary.pending} pending`}
-                </Badge>
-              </div>
-            )}
+              ))}
+            </div>
           </div>
 
-          {/* Live summary strip */}
-          {roster && roster.students.length > 0 && (
-            <div
-              role="status"
-              aria-live="polite"
-              className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-line/50 bg-ink/[0.02] px-4 py-3 text-sm sm:px-5"
-            >
-              <span className="text-muted">
-                This page:{' '}
-                <strong className="text-ink">{summary.total}</strong> students
-              </span>
-              <span className="text-muted">
-                Present <strong className="text-ink">{summary.present}</strong>
-              </span>
-              <span className="text-muted">
-                Absent <strong className="text-ink">{summary.absent}</strong>
-              </span>
-              <span className="text-muted">
-                Late <strong className="text-ink">{summary.late}</strong>
-              </span>
-              <span className="text-muted">
-                Excused <strong className="text-ink">{summary.excused}</strong>
-              </span>
-            </div>
+          {isInactiveGroup && (
+            <Alert className="m-4 sm:mx-5" tone="warning">
+              This class group is inactive. New attendance cannot be recorded;
+              any historical records for this date are read-only.
+            </Alert>
           )}
 
           {attendance.saveErrors && (
@@ -583,6 +735,17 @@ export function AttendancePage() {
 
           {attendance.isLoadingRoster ? (
             <TableSkeleton columns={3} rows={6} />
+          ) : attendance.rosterForbidden ? (
+            <div className="p-5">
+              <ErrorState
+                title="Attendance access denied for this selection"
+                description={
+                  attendance.rosterForbiddenMessage ||
+                  'You do not have permission to access attendance for this class group on the selected date. Choose a different class group or date within your assigned academic year.'
+                }
+                onRetry={attendance.retryRoster}
+              />
+            </div>
           ) : attendance.rosterError ? (
             <div className="p-5">
               <ErrorState
@@ -593,28 +756,38 @@ export function AttendancePage() {
             </div>
           ) : roster?.students.length === 0 ? (
             <EmptyState
-              title="No students in this roster"
-              description="There are no students to record for this class group and date."
+              title={
+                isInactiveGroup
+                  ? 'No historical attendance records'
+                  : 'No students in this roster'
+              }
+              description={
+                isInactiveGroup
+                  ? 'No attendance was recorded for this inactive class group on the selected date.'
+                  : 'There are no students to record for this class group and date.'
+              }
             />
           ) : roster ? (
             <>
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line/50 px-4 py-3 sm:px-5">
-                <p className="text-sm text-muted">
-                  Update saved rows or fill in the remaining students, then
-                  save.
-                </p>
-                <div className="flex gap-2">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="secondary"
-                    disabled={!canBulkPresent}
-                    onClick={markAllPresent}
-                  >
-                    Mark all present
-                  </Button>
+              {!isInactiveGroup && (
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line/50 px-4 py-3 sm:px-5">
+                  <p className="text-sm text-muted">
+                    Update saved rows or fill in the remaining students, then
+                    save.
+                  </p>
+                  <div className="flex gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      disabled={!canBulkPresent}
+                      onClick={markAllPresent}
+                    >
+                      Mark all present
+                    </Button>
+                  </div>
                 </div>
-              </div>
+              )}
 
               <DataTable
                 caption={`Student attendance for ${selectedGroup.name}`}
@@ -626,11 +799,13 @@ export function AttendancePage() {
               <div className="sticky bottom-0 z-10 flex flex-col gap-3 border-t border-line/50 bg-surface/95 px-4 py-4 backdrop-blur sm:flex-row sm:items-center sm:justify-between sm:px-5">
                 <div className="flex flex-col gap-1">
                   <p className="text-sm font-medium text-ink">
-                    {summary.pending > 0
-                      ? `${summary.pending} student${
-                          summary.pending === 1 ? '' : 's'
-                        } still need a status.`
-                      : 'Every student on this page has a status.'}
+                    {isInactiveGroup
+                      ? 'Read-only historical attendance view.'
+                      : pagePendingCount > 0
+                        ? `${pagePendingCount} student${
+                            pagePendingCount === 1 ? '' : 's'
+                          } on this page still need a status.`
+                        : 'Every student on this page has a status.'}
                   </p>
                   <p className="text-xs text-muted">
                     Page {roster.pagination.current_page} of{' '}
@@ -676,19 +851,23 @@ export function AttendancePage() {
                       </Button>
                     </>
                   )}
-                  <Button
-                    type="button"
-                    loading={attendance.isSaving}
-                    disabled={!attendance.canSave || attendance.isSaving}
-                    onClick={() => void attendance.saveCurrentPage()}
-                  >
-                    Save attendance
-                  </Button>
+                  {!isInactiveGroup && (
+                    <Button
+                      type="button"
+                      loading={attendance.isSaving}
+                      disabled={!attendance.canSave || attendance.isSaving}
+                      onClick={() => void attendance.saveCurrentPage()}
+                    >
+                      Save attendance
+                    </Button>
+                  )}
                 </div>
               </div>
             </>
           ) : null}
         </Card>
+      )}
+        </>
       )}
     </>
   )

@@ -2,7 +2,18 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ApiError } from '../../../lib/api-client'
 import { isApiStatusError } from '../../auth/auth-errors'
 import {
+  buildDailySummaryKey,
+  clearSavedStudentDrafts,
+  clearUpdatedEditDraft,
+  type DailySummaryState,
+  deriveDailySummaryView,
+  type DraftState,
+  isClassGroupActive,
+  resolveInitialClassGroupId,
+} from '../attendance-utils'
+import {
   getClassGroupAttendance,
+  getClassGroupDailySummary,
   getTeacherClassGroups,
   recordClassGroupAttendance,
   updateAttendance,
@@ -26,12 +37,7 @@ type ClassGroupsState =
 type RosterState =
   | { key: string; status: 'success'; response: AttendanceRosterResponse }
   | { key: string; status: 'error'; message: string }
-  | { key: string; status: 'forbidden' }
-
-interface DraftState {
-  scope: string
-  values: Record<number, AttendanceDraft>
-}
+  | { key: string; status: 'forbidden'; message: string }
 
 function getErrorMessage(error: unknown): string {
   if (error instanceof Error) {
@@ -74,7 +80,11 @@ async function loadTeacherClassGroups(signal: AbortSignal): Promise<ClassGroup[]
   return classGroups
 }
 
-export function useAttendance() {
+export function useAttendance({
+  dailyEnabled = true,
+}: {
+  dailyEnabled?: boolean
+} = {}) {
   const [classGroupsRetryCount, setClassGroupsRetryCount] = useState(0)
   const [classGroupsState, setClassGroupsState] =
     useState<ClassGroupsState | null>(null)
@@ -84,6 +94,8 @@ export function useAttendance() {
   const [rosterPage, setRosterPage] = useState(1)
   const [rosterRetryCount, setRosterRetryCount] = useState(0)
   const [rosterState, setRosterState] = useState<RosterState | null>(null)
+  const [summaryRetryCount, setSummaryRetryCount] = useState(0)
+  const [summaryState, setSummaryState] = useState<DailySummaryState | null>(null)
   const [draftState, setDraftState] = useState<DraftState>({
     scope: '',
     values: {},
@@ -114,13 +126,9 @@ export function useAttendance() {
           status: 'success',
           data,
         })
-        setSelectedClassGroupId((currentId) => {
-          if (data.some((group) => String(group.id) === currentId)) {
-            return currentId
-          }
-
-          return data[0] ? String(data[0].id) : ''
-        })
+        setSelectedClassGroupId((currentId) =>
+          resolveInitialClassGroupId(data, currentId),
+        )
       } catch (error) {
         if (!controller.signal.aborted) {
           setClassGroupsState(
@@ -167,7 +175,7 @@ export function useAttendance() {
   ])
 
   useEffect(() => {
-    if (classGroupId === null || !attendanceDate) {
+    if (!dailyEnabled || classGroupId === null || !attendanceDate) {
       return
     }
 
@@ -191,7 +199,11 @@ export function useAttendance() {
         if (!controller.signal.aborted) {
           setRosterState(
             isApiStatusError(error, 403)
-              ? { key: rosterKey, status: 'forbidden' }
+              ? {
+                  key: rosterKey,
+                  status: 'forbidden',
+                  message: getErrorMessage(error),
+                }
               : {
                   key: rosterKey,
                   status: 'error',
@@ -203,8 +215,57 @@ export function useAttendance() {
     )
 
     return () => controller.abort()
-  }, [attendanceDate, classGroupId, rosterKey, rosterPage])
+  }, [attendanceDate, classGroupId, dailyEnabled, rosterKey, rosterPage])
 
+  const summaryKey = buildDailySummaryKey(
+    classGroupId,
+    attendanceDate,
+    summaryRetryCount,
+  )
+
+  useEffect(() => {
+    if (!dailyEnabled || classGroupId === null || !attendanceDate) {
+      return
+    }
+
+    const controller = new AbortController()
+
+    void getClassGroupDailySummary(
+      {
+        classGroupId,
+        date: attendanceDate,
+      },
+      controller.signal,
+    ).then(
+      (response) => {
+        if (!controller.signal.aborted) {
+          setSummaryState({ key: summaryKey, status: 'success', response })
+        }
+      },
+      (error: unknown) => {
+        if (!controller.signal.aborted) {
+          setSummaryState(
+            isApiStatusError(error, 403)
+              ? {
+                  key: summaryKey,
+                  status: 'forbidden',
+                  message: getErrorMessage(error),
+                }
+              : {
+                  key: summaryKey,
+                  status: 'error',
+                  message: getErrorMessage(error),
+                },
+          )
+        }
+      },
+    )
+
+    return () => controller.abort()
+  }, [attendanceDate, classGroupId, dailyEnabled, summaryKey])
+
+  const hasContext =
+    dailyEnabled && classGroupId !== null && Boolean(attendanceDate)
   const currentRosterState = rosterState?.key === rosterKey ? rosterState : null
   const roster =
     currentRosterState?.status === 'success'
@@ -215,8 +276,26 @@ export function useAttendance() {
       ? currentRosterState.message
       : null
   const rosterForbidden = currentRosterState?.status === 'forbidden'
-  const isLoadingRoster =
-    classGroupId !== null && Boolean(attendanceDate) && currentRosterState === null
+  const rosterForbiddenMessage =
+    currentRosterState?.status === 'forbidden'
+      ? currentRosterState.message
+      : null
+  const isLoadingRoster = hasContext && currentRosterState === null
+  const {
+    dailySummary,
+    summaryError,
+    summaryForbidden,
+    summaryForbiddenMessage,
+    isLoadingSummary,
+  } = deriveDailySummaryView(summaryState, summaryKey, hasContext)
+  const selectedClassGroup = useMemo(
+    () =>
+      classGroups?.find(
+        (group) => String(group.id) === selectedClassGroupId,
+      ) ?? null,
+    [classGroups, selectedClassGroupId],
+  )
+  const isSelectedClassGroupActive = isClassGroupActive(selectedClassGroup)
   const draftScope = `${classGroupId ?? ''}:${attendanceDate}`
   const drafts = useMemo(
     () => (draftState.scope === draftScope ? draftState.values : {}),
@@ -226,8 +305,7 @@ export function useAttendance() {
     () => (editState.scope === draftScope ? editState.values : {}),
     [draftScope, editState],
   )
-  const isForbidden =
-    classGroupsForbidden || rosterForbidden || mutationForbidden
+  const isForbidden = classGroupsForbidden
 
   const retryClassGroups = useCallback(() => {
     setMutationForbidden(false)
@@ -237,6 +315,12 @@ export function useAttendance() {
   const retryRoster = useCallback(() => {
     setMutationForbidden(false)
     setRosterRetryCount((count) => count + 1)
+    setSummaryRetryCount((count) => count + 1)
+  }, [])
+
+  const retrySummary = useCallback(() => {
+    setMutationForbidden(false)
+    setSummaryRetryCount((count) => count + 1)
   }, [])
 
   const selectClassGroup = useCallback((value: string) => {
@@ -248,11 +332,16 @@ export function useAttendance() {
   }, [])
 
   const selectAttendanceDate = useCallback((value: string) => {
-    if (!value) {
-      return
-    }
-
     setAttendanceDate(value)
+    setRosterPage(1)
+    setSaveErrors(null)
+    setSaveSuccess(null)
+    setMutationForbidden(false)
+  }, [])
+
+  const resetFilters = useCallback(() => {
+    setSelectedClassGroupId('')
+    setAttendanceDate('')
     setRosterPage(1)
     setSaveErrors(null)
     setSaveSuccess(null)
@@ -322,7 +411,7 @@ export function useAttendance() {
   )
 
   const setExistingStatus = useCallback(
-    (attendanceId: number, status: AttendanceStatus | '') => {
+    (attendanceId: number, status: AttendanceStatus) => {
       updateExistingDraft(attendanceId, { status })
     },
     [updateExistingDraft],
@@ -340,11 +429,17 @@ export function useAttendance() {
     [roster],
   )
   const canSave =
+    isSelectedClassGroupActive &&
     unrecordedStudents.length > 0 &&
     unrecordedStudents.every((item) => Boolean(drafts[item.student.id]?.status))
 
   const saveCurrentPage = useCallback(async () => {
     if (classGroupId === null || roster === null || isSaving) {
+      return
+    }
+
+    if (!isSelectedClassGroupActive) {
+      setSaveErrors(['Attendance cannot be recorded for an inactive class group.'])
       return
     }
 
@@ -379,13 +474,20 @@ export function useAttendance() {
         attendance_date: attendanceDate,
         records,
       })
-      setDraftState({ scope: draftScope, values: {} })
+      setDraftState((current) =>
+        clearSavedStudentDrafts(
+          current,
+          draftScope,
+          records.map((record) => record.student_id),
+        ),
+      )
       setSaveSuccess(
         `Attendance saved for ${records.length} ${
           records.length === 1 ? 'student' : 'students'
         }.`,
       )
       setRosterRetryCount((count) => count + 1)
+      setSummaryRetryCount((count) => count + 1)
     } catch (error) {
       if (isApiStatusError(error, 403)) {
         setMutationForbidden(true)
@@ -400,6 +502,7 @@ export function useAttendance() {
     draftScope,
     drafts,
     isSaving,
+    isSelectedClassGroupActive,
     roster,
     unrecordedStudents,
   ])
@@ -408,6 +511,13 @@ export function useAttendance() {
     async (item: AttendanceRosterItem) => {
       const attendanceRecord = item.attendance
       if (!attendanceRecord || isSaving) {
+        return
+      }
+
+      if (!isSelectedClassGroupActive) {
+        setSaveErrors([
+          'Historical attendance for an inactive class group is read-only.',
+        ])
         return
       }
 
@@ -432,17 +542,12 @@ export function useAttendance() {
           status: draft.status,
           note: draft.note.trim() ? draft.note.trim() : null,
         })
-        setEditState((current) => {
-          if (current.scope !== draftScope) {
-            return current
-          }
-
-          const values = { ...current.values }
-          delete values[attendanceRecord.id]
-          return { scope: current.scope, values }
-        })
+        setEditState((current) =>
+          clearUpdatedEditDraft(current, draftScope, attendanceRecord.id),
+        )
         setSaveSuccess(`Attendance updated for ${item.student.name}.`)
         setRosterRetryCount((count) => count + 1)
+        setSummaryRetryCount((count) => count + 1)
       } catch (error) {
         if (isApiStatusError(error, 403)) {
           setMutationForbidden(true)
@@ -452,7 +557,7 @@ export function useAttendance() {
         setIsSaving(false)
       }
     },
-    [draftScope, editDrafts, isSaving],
+    [draftScope, editDrafts, isSaving, isSelectedClassGroupActive],
   )
 
   return {
@@ -462,16 +567,27 @@ export function useAttendance() {
     isLoadingClassGroups,
     retryClassGroups,
     selectedClassGroupId,
+    selectedClassGroup,
+    isSelectedClassGroupActive,
     selectClassGroup,
     attendanceDate,
     today,
     selectAttendanceDate,
+    resetFilters,
     roster,
     rosterError,
     rosterForbidden,
+    rosterForbiddenMessage,
     isLoadingRoster,
     retryRoster,
+    dailySummary,
+    summaryError,
+    summaryForbidden,
+    summaryForbiddenMessage,
+    isLoadingSummary,
+    retrySummary,
     isForbidden,
+    mutationForbidden,
     rosterPage,
     changeRosterPage,
     drafts,

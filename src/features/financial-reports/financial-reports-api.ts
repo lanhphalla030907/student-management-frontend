@@ -2,6 +2,8 @@ import { apiRequest } from '../../lib/api-client'
 import type {
   ClassGroupOutstandingReport,
   DailyPaymentReport,
+  FinancialDashboardQuery,
+  FinancialDashboardReport,
   MonthlyPaymentReport,
   PaymentMethodSummary,
   StudentFinancialSummary,
@@ -62,4 +64,27 @@ export function getPaymentMethodSummary(
     `reports/fees/payment-methods?${params.toString()}`,
     { signal },
   )
+}
+
+export function getFinancialDashboard(
+  query: FinancialDashboardQuery = {},
+  signal?: AbortSignal,
+): Promise<FinancialDashboardReport> {
+  const params = new URLSearchParams()
+  if (query.academicYearId !== undefined) {
+    params.set('academic_year_id', String(query.academicYearId))
+  }
+  if (query.academicTermId !== undefined) {
+    params.set('academic_term_id', String(query.academicTermId))
+  }
+  if (query.asOf) {
+    params.set('as_of', query.asOf)
+  }
+
+  const queryString = params.toString()
+  const path = queryString
+    ? `reports/fees/dashboard?${queryString}`
+    : 'reports/fees/dashboard'
+
+  return apiRequest<FinancialDashboardReport>(path, { signal })
 }

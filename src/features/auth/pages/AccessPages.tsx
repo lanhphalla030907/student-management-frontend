@@ -52,8 +52,8 @@ export function ParentPortalPage() {
       />
       <Card>
         <EmptyState
-          title="Parent portal information is not available here yet"
-          description="This frontend does not currently include parent-specific information views. General school-management records remain unavailable to parent accounts."
+          title="Attendance is available in your portal"
+          description="Open Attendance from the Parent Portal navigation to review statistics and history for your linked children. General school-management records remain unavailable to parent accounts."
         />
       </Card>
     </>

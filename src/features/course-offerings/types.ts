@@ -1,4 +1,5 @@
 export interface CourseOfferingsListQuery {
+  academicYearId?: number | null
   page: number
   perPage: number
 }

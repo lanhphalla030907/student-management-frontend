@@ -16,6 +16,10 @@ export function getCourseOfferings(
     per_page: String(query.perPage),
   })
 
+  if (query.academicYearId) {
+    params.set('academic_year_id', String(query.academicYearId))
+  }
+
   return apiRequest<CourseOfferingsResponse>(
     `course-offerings?${params.toString()}`,
     { signal },

@@ -9,8 +9,20 @@ import type {
   AttendanceRecord,
   BulkAttendanceInput,
   BulkAttendanceResponse,
+  DailyAttendanceSummaryQuery,
+  DailyAttendanceSummaryResponse,
+  MonthlyAttendanceSummaryQuery,
+  MonthlyAttendanceSummaryResponse,
   UpdateAttendanceInput,
+  StudentAttendanceHistoryQuery,
+  StudentAttendanceHistoryResponse,
+  StudentAttendanceStatisticsQuery,
+  StudentAttendanceStatisticsResponse,
 } from './types'
+import {
+  buildDailyAttendanceSummaryPath,
+  buildMonthlyAttendanceSummaryPath,
+} from './attendance-utils'
 
 export function getTeacherClassGroups(
   query: ClassGroupListQuery,
@@ -64,4 +76,84 @@ export function updateAttendance(
     method: 'PATCH',
     body: input,
   })
+}
+
+export function getClassGroupDailySummary(
+  query: DailyAttendanceSummaryQuery,
+  signal?: AbortSignal,
+): Promise<DailyAttendanceSummaryResponse> {
+  return apiRequest<DailyAttendanceSummaryResponse>(
+    buildDailyAttendanceSummaryPath(query),
+    { signal },
+  )
+}
+
+export function getClassGroupMonthlySummary(
+  query: MonthlyAttendanceSummaryQuery,
+  signal?: AbortSignal,
+): Promise<MonthlyAttendanceSummaryResponse> {
+  return apiRequest<MonthlyAttendanceSummaryResponse>(
+    buildMonthlyAttendanceSummaryPath(query),
+    { signal },
+  )
+}
+
+export function getStudentAttendanceHistory(
+  query: StudentAttendanceHistoryQuery,
+  signal?: AbortSignal,
+): Promise<StudentAttendanceHistoryResponse> {
+  const params = new URLSearchParams({
+    page: String(query.page),
+    per_page: String(query.perPage),
+  })
+
+  if (query.filters.from) {
+    params.set('from', query.filters.from)
+  }
+  if (query.filters.to) {
+    params.set('to', query.filters.to)
+  }
+  if (query.filters.status) {
+    params.set('status', query.filters.status)
+  }
+  if (query.filters.class_group_id !== undefined) {
+    params.set('class_group_id', String(query.filters.class_group_id))
+  }
+  if (query.filters.academic_year_id !== undefined) {
+    params.set('academic_year_id', String(query.filters.academic_year_id))
+  }
+
+  return apiRequest<StudentAttendanceHistoryResponse>(
+    `students/${query.studentId}/attendance?${params.toString()}`,
+    { signal },
+  )
+}
+
+export function getStudentAttendanceStatistics(
+  query: StudentAttendanceStatisticsQuery,
+  signal?: AbortSignal,
+): Promise<StudentAttendanceStatisticsResponse> {
+  const params = new URLSearchParams()
+
+  if (query.filters.from) {
+    params.set('from', query.filters.from)
+  }
+  if (query.filters.to) {
+    params.set('to', query.filters.to)
+  }
+  if (query.filters.class_group_id !== undefined) {
+    params.set('class_group_id', String(query.filters.class_group_id))
+  }
+  if (query.filters.academic_year_id !== undefined) {
+    params.set('academic_year_id', String(query.filters.academic_year_id))
+  }
+
+  const queryString = params.toString()
+
+  return apiRequest<StudentAttendanceStatisticsResponse>(
+    `students/${query.studentId}/attendance/statistics${
+      queryString ? `?${queryString}` : ''
+    }`,
+    { signal },
+  )
 }

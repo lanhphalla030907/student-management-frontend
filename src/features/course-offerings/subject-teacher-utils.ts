@@ -11,6 +11,17 @@ export function getCourseOfferingTeacherName(
   return fullName || `Teacher #${teacher.id}`
 }
 
+export function getCourseOfferingTeacherInitials(
+  teacher: CourseOfferingTeacher,
+): string {
+  const initials = [teacher.first_name, teacher.last_name]
+    .filter((part): part is string => Boolean(part && part.trim()))
+    .map((part) => part.trim()[0]?.toUpperCase() ?? '')
+    .join('')
+
+  return initials || 'T'
+}
+
 export function getSubjectTeacherMutationError(
   error: unknown,
   fallback: string,

@@ -37,12 +37,13 @@ function getErrorMessage(error: unknown, fallback: string): string {
 export function useCourseOfferings(query: CourseOfferingsListQuery) {
   const [retryCount, setRetryCount] = useState(0)
   const [state, setState] = useState<CourseOfferingsState | null>(null)
-  const key = JSON.stringify([query.page, query.perPage, retryCount])
+  const academicYearId = query.academicYearId ?? null
   const { page, perPage } = query
+  const key = JSON.stringify([academicYearId, page, perPage, retryCount])
 
   useEffect(() => {
     const controller = new AbortController()
-    const request: CourseOfferingsListQuery = { page, perPage }
+    const request: CourseOfferingsListQuery = { academicYearId, page, perPage }
 
     void getCourseOfferings(request, controller.signal).then(
       (response) => {
@@ -65,7 +66,7 @@ export function useCourseOfferings(query: CourseOfferingsListQuery) {
     )
 
     return () => controller.abort()
-  }, [key, page, perPage])
+  }, [key, academicYearId, page, perPage])
 
   const retry = useCallback(() => {
     setRetryCount((count) => count + 1)
