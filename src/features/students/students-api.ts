@@ -1,5 +1,10 @@
 import { apiRequest } from '../../lib/api-client'
-import type { Student, StudentListData, StudentListQuery } from './types'
+import type {
+  StudentDetail,
+  StudentListData,
+  StudentListQuery,
+  UpdateStudentProfileInput,
+} from './types'
 
 export function getStudents(
   query: StudentListQuery,
@@ -27,8 +32,21 @@ export function getStudents(
 export function getStudent(
   studentId: string,
   signal?: AbortSignal,
-): Promise<Student> {
-  return apiRequest<Student>(`students/${encodeURIComponent(studentId)}`, {
+): Promise<StudentDetail> {
+  return apiRequest<StudentDetail>(`students/${encodeURIComponent(studentId)}`, {
     signal,
   })
+}
+
+export function updateStudent(
+  studentId: number | string,
+  input: UpdateStudentProfileInput,
+): Promise<StudentDetail> {
+  return apiRequest<StudentDetail>(
+    `students/${encodeURIComponent(String(studentId))}`,
+    {
+      method: 'PUT',
+      body: input,
+    },
+  )
 }

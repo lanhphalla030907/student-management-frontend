@@ -43,6 +43,50 @@ export interface ParentSearchQuery {
   perPage: number
 }
 
+export interface ParentFormValues {
+  full_name: string
+  email: string
+  phone: string
+  address: string
+  occupation: string
+  password: string
+  password_confirmation: string
+}
+
+export interface CreateParentInput {
+  full_name: string
+  email: string
+  phone: string
+  address: string | null
+  occupation: string | null
+  password: string
+  password_confirmation: string
+}
+
+export interface UpdateParentInput {
+  full_name: string
+  email: string
+  phone: string
+  address: string | null
+  occupation: string | null
+  password?: string
+  password_confirmation?: string
+}
+
+export interface CreateParentAndLinkInput extends CreateParentInput {
+  relationship_type: RelationshipType
+  is_primary: boolean
+}
+
+export interface ParentFeedbackMessage {
+  tone: 'success' | 'warning'
+  message: string
+}
+
+export interface ParentListLocationState {
+  parentFlash?: ParentFeedbackMessage
+}
+
 export interface LinkParentInput {
   parent_user_id: number
   relationship_type: RelationshipType

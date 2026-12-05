@@ -1,6 +1,8 @@
 import type {
+  CreateParentAndLinkInput,
   LinkParentInput,
   ParentFieldErrors,
+  ParentFormValues,
   ParentRecord,
   ParentRelationshipErrorKind,
   ParentRequestState,
@@ -91,6 +93,12 @@ export function getParentInitials(fullName: string): string {
 
 export function buildStudentParentsPath(studentId: number | string): string {
   return `students/${encodeURIComponent(String(studentId))}/parents`
+}
+
+export function buildStudentParentAccountsPath(
+  studentId: number | string,
+): string {
+  return `${buildStudentParentsPath(studentId)}/accounts`
 }
 
 export function buildStudentParentsKey(
@@ -348,6 +356,29 @@ export function buildLinkParentInput(
 ): LinkParentInput {
   return {
     parent_user_id: parent.id,
+    relationship_type: relationshipType,
+    is_primary: isPrimary,
+  }
+}
+
+export function buildCreateParentAndLinkInput(
+  values: ParentFormValues,
+  relationshipType: RelationshipType,
+  isPrimary: boolean,
+): CreateParentAndLinkInput {
+  const optionalValue = (value: string): string | null => {
+    const trimmed = value.trim()
+    return trimmed ? trimmed : null
+  }
+
+  return {
+    full_name: values.full_name.trim(),
+    email: values.email.trim(),
+    phone: values.phone.trim(),
+    address: optionalValue(values.address),
+    occupation: optionalValue(values.occupation),
+    password: values.password,
+    password_confirmation: values.password_confirmation,
     relationship_type: relationshipType,
     is_primary: isPrimary,
   }

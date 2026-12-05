@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import { getStudent } from '../students-api'
-import type { Student } from '../types'
+import type { StudentDetail } from '../types'
 
 type StudentState =
-  | { key: string; status: 'success'; data: Student }
+  | { key: string; status: 'success'; data: StudentDetail }
   | { key: string; status: 'error'; message: string }
 
 export function useStudent(studentId: string) {

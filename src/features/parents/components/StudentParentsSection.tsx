@@ -16,6 +16,8 @@ import {
   getRelationshipTypeLabel,
 } from '../parent-utils'
 import type { ParentRecord } from '../types'
+import { AddParentMethodDialog } from './AddParentMethodDialog'
+import { CreateParentAndLinkForm } from './CreateParentAndLinkForm'
 import { EditParentRelationshipForm } from './EditParentRelationshipForm'
 import { LinkParentForm } from './LinkParentForm'
 import { UnlinkParentDialog } from './UnlinkParentDialog'
@@ -26,7 +28,9 @@ interface StudentParentsSectionProps {
 }
 
 type ParentDialog =
+  | { type: 'choose' }
   | { type: 'link' }
+  | { type: 'create' }
   | { type: 'edit'; parent: ParentRecord }
   | { type: 'unlink'; parent: ParentRecord }
   | null
@@ -149,9 +153,9 @@ export function StudentParentsSection({
     },
   ]
 
-  function openLinkDialog(): void {
+  function openAddParentDialog(): void {
     setFeedback(null)
-    setDialog({ type: 'link' })
+    setDialog({ type: 'choose' })
   }
 
   function handleSaved(message: string): void {
@@ -178,7 +182,8 @@ export function StudentParentsSection({
               Parents and guardians
             </h2>
             <p className="mt-1 text-sm leading-6 text-muted">
-              Manage the existing parent accounts linked to this student.
+              Link an existing parent account or create a new parent account for
+              this student.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
@@ -188,7 +193,7 @@ export function StudentParentsSection({
               </Badge>
             )}
             {canAddParent && (
-              <Button type="button" onClick={openLinkDialog}>
+              <Button type="button" onClick={openAddParentDialog}>
                 Add parent
               </Button>
             )}
@@ -214,11 +219,11 @@ export function StudentParentsSection({
         ) : parents && parents.length === 0 ? (
           <EmptyState
             action={
-              <Button type="button" onClick={openLinkDialog}>
+              <Button type="button" onClick={openAddParentDialog}>
                 Add parent
               </Button>
             }
-            description="Link an existing parent or guardian account to manage contact and primary-guardian information for this student."
+            description="Link an existing parent or guardian account, or create a new parent account, to manage contact and primary-guardian information for this student."
             title="No parents linked"
           />
         ) : parents ? (
@@ -231,9 +236,25 @@ export function StudentParentsSection({
         ) : null}
       </Card>
 
+      {dialog?.type === 'choose' && (
+        <AddParentMethodDialog
+          onCancel={() => setDialog(null)}
+          onSelectExisting={() => setDialog({ type: 'link' })}
+          onSelectNew={() => setDialog({ type: 'create' })}
+        />
+      )}
+
       {dialog?.type === 'link' && (
         <LinkParentForm
           linkedParentProfileIds={linkedParentProfileIds}
+          studentId={studentId}
+          onCancel={() => setDialog(null)}
+          onSaved={handleSaved}
+        />
+      )}
+
+      {dialog?.type === 'create' && (
+        <CreateParentAndLinkForm
           studentId={studentId}
           onCancel={() => setDialog(null)}
           onSaved={handleSaved}
