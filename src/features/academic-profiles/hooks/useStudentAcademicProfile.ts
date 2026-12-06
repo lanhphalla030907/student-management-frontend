@@ -1,20 +1,20 @@
- import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { getStudentAcademicProfile } from '../academic-profiles-api'
 import {
   buildStudentAcademicProfileKey,
   classifyAcademicProfileError,
   deriveAcademicProfileView,
   getAcademicProfileApiError,
-  getAcademicProfileErrorMessage,
+  getAcademicProfileLoadErrorMessage,
 } from '../academic-profile-utils'
 import type {
-  StudentAcademicProfileData,
-  AcademicProfileState,
   AcademicProfileErrorKind,
+  AcademicProfileRequestState,
+  StudentAcademicProfileData,
 } from '../types'
 
 function getErrorMessage(error: unknown): string {
-  return getAcademicProfileErrorMessage(
+  return getAcademicProfileLoadErrorMessage(
     error,
     'The student academic profile could not be loaded.',
   )
@@ -32,10 +32,11 @@ export function useStudentAcademicProfile({
   errorMessage: string | null
   isLoading: boolean
   retry: () => void
+  replaceData: (data: StudentAcademicProfileData) => void
 } {
   const [retryCount, setRetryCount] = useState(0)
-  const [state, setState] = useState<AcademicProfileState | null>(null)
-  const key = buildStudentAcademicProfileKey(studentId as number, retryCount)
+  const [state, setState] = useState<AcademicProfileRequestState | null>(null)
+  const key = buildStudentAcademicProfileKey(studentId, retryCount)
 
   useEffect(() => {
     if (!enabled || !studentId) {
@@ -71,10 +72,22 @@ export function useStudentAcademicProfile({
     setRetryCount((count) => count + 1)
   }, [])
 
-  const view = deriveAcademicProfileView(state, key, enabled && Boolean(studentId))
+  const replaceData = useCallback(
+    (data: StudentAcademicProfileData) => {
+      setState({ key, status: 'success', data })
+    },
+    [key],
+  )
+
+  const view = deriveAcademicProfileView(
+    state,
+    key,
+    enabled && Boolean(studentId),
+  )
 
   return {
     ...view,
     retry,
+    replaceData,
   }
 }

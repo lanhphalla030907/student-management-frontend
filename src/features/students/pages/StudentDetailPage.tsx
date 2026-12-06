@@ -9,6 +9,11 @@ import {
 } from '../../../components/ui/Feedback'
 import { PageHeader } from '../../../components/ui/PageHeader'
 import { CloseIcon } from '../../../components/ui/icons'
+import {
+  canManageAcademicProfile,
+  canViewAcademicProfile,
+} from '../../academic-profiles/academic-profile-utils'
+import { StudentAcademicProfileSection } from '../../academic-profiles/components/StudentAcademicProfileSection'
 import { useAuth } from '../../auth/useAuth'
 import { StudentParentsSection } from '../../parents/components/StudentParentsSection'
 import { StudentEmergencyContactsSection } from '../../emergency-contacts/components/StudentEmergencyContactsSection'
@@ -17,7 +22,7 @@ import { StudentProfileDetails } from '../components/StudentProfileDetails'
 import { StudentProfileForm } from '../components/StudentProfileForm'
 import { useStudent } from '../hooks/useStudent'
 
-type TabType = 'profile' | 'parents' | 'emergency'
+type TabType = 'profile' | 'academic' | 'parents' | 'emergency'
 
 export function StudentDetailPage() {
   const { id } = useParams()
@@ -76,6 +81,8 @@ export function StudentDetailPage() {
   }
 
   const canManage = user?.role === 'admin'
+  const canViewAcademic = canViewAcademicProfile(user?.role ?? null)
+  const canManageAcademic = canManageAcademicProfile(user?.role ?? null)
 
   return (
     <>
@@ -164,6 +171,19 @@ export function StudentDetailPage() {
           >
             Profile Details
           </button>
+          {canViewAcademic && (
+            <button
+              type="button"
+              onClick={() => { setActiveTab('academic'); setIsEditing(false) }}
+              className={`whitespace-nowrap border-b-2 pb-3 text-sm font-medium transition-colors ${
+                activeTab === 'academic'
+                  ? 'border-primary text-primary'
+                  : 'border-transparent text-muted hover:border-line hover:text-ink'
+              }`}
+            >
+              Academic Information
+            </button>
+          )}
           {canManage && (
             <>
               <button
@@ -225,6 +245,14 @@ export function StudentDetailPage() {
               <StudentProfileDetails student={student.data} />
             )}
           </>
+        )}
+
+        {activeTab === 'academic' && canViewAcademic && (
+          <StudentAcademicProfileSection
+            canManage={canManageAcademic}
+            enabled={canViewAcademic}
+            studentId={student.data.id}
+          />
         )}
 
         {activeTab === 'parents' && canManage && (

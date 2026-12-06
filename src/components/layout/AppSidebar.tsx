@@ -1,8 +1,9 @@
 import { useEffect, useRef } from 'react'
-import { NavLink } from 'react-router'
+import { NavLink, useNavigate } from 'react-router'
 
 import { useAuth } from '../../features/auth/useAuth'
 import type { AuthUser, UserRole } from '../../features/auth/types'
+import { ADMIN_PREVIEW_PROFILE } from '../../features/dashboard/mock-data'
 import { CloseIcon, LogoutIcon } from '../ui/icons'
 import {
   getNavLabel,
@@ -56,10 +57,13 @@ interface SidebarPanelProps {
 
 function SidebarPanel({ user, onClose }: SidebarPanelProps) {
   const { logout } = useAuth()
-  const role: UserRole | null = user?.role ?? null
+  const navigate = useNavigate()
+  const role: UserRole = user?.role ?? ADMIN_PREVIEW_PROFILE.role
   const groups = getVisibleNavGroups(role)
-  const name = user?.name ?? 'Account'
+  const name = user?.name ?? ADMIN_PREVIEW_PROFILE.name
   const roleLabel = getRoleLabel(role)
+  const email = user?.email ?? ADMIN_PREVIEW_PROFILE.email
+  const isAuthenticated = Boolean(user)
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -157,13 +161,21 @@ function SidebarPanel({ user, onClose }: SidebarPanelProps) {
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-medium text-ink">{name}</p>
             <p className="truncate text-xs text-muted">
-              {user?.email ?? roleLabel}
+              {email ?? roleLabel}
             </p>
           </div>
           <button
-            aria-label="Sign out"
+            aria-label={isAuthenticated ? 'Sign out' : 'Sign in'}
             className="grid size-10 shrink-0 place-items-center rounded-control text-muted transition-colors hover:bg-canvas hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary lg:size-9"
-            onClick={() => void logout()}
+            onClick={() => {
+              if (isAuthenticated) {
+                void logout()
+                return
+              }
+              onClose?.()
+              navigate('/login')
+            }}
+            title={isAuthenticated ? 'Sign out' : 'Sign in'}
             type="button"
           >
             <LogoutIcon className="size-4" />

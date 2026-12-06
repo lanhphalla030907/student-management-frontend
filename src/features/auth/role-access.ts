@@ -13,6 +13,7 @@ export type RoutePermission =
   | 'parentPortal'
   | 'academicPeriods'
   | 'assessments'
+  | 'rankings'
   | 'financialManagement'
 
 export const routeRolePermissions: Record<
@@ -30,7 +31,8 @@ export const routeRolePermissions: Record<
   attendance: ['admin', 'teacher'],
   parentPortal: ['parent'],
   academicPeriods: ['admin'],
-  assessments: ['admin'],
+  assessments: ['admin', 'teacher'],
+  rankings: ['admin', 'teacher'],
   financialManagement: ['admin'],
 }
 

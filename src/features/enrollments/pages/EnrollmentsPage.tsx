@@ -22,8 +22,11 @@ import {
   deleteEnrollment,
 } from '../enrollments-api'
 import { EnrollmentForm } from '../components/EnrollmentForm'
+import { BulkClassEnrollmentPanel } from '../components/BulkClassEnrollmentPanel'
+import { ClassGroupAssignmentPanel } from '../../class-group-assignments/components/ClassGroupAssignmentPanel'
 import { useEnrollments } from '../hooks/useEnrollments'
 import type {
+  BulkClassEnrollmentConfirmResult,
   Enrollment,
   EnrollmentListQuery,
   EnrollmentStatus,
@@ -255,6 +258,9 @@ export function EnrollmentsPage() {
   const [formKey, setFormKey] = useState(0)
   const [formEnrollment, setFormEnrollment] = useState<Enrollment | null>(null)
   const [isFormOpen, setIsFormOpen] = useState(false)
+  const [isBulkOpen, setIsBulkOpen] = useState(false)
+  const [isAssignmentOpen, setIsAssignmentOpen] = useState(false)
+  const [bulkRefreshKey, setBulkRefreshKey] = useState(0)
   const [successMessage, setSuccessMessage] = useState<string | null>(null)
   
   const [pendingAction, setPendingAction] = useState<{
@@ -309,9 +315,43 @@ export function EnrollmentsPage() {
     setSuccessMessage(null)
     setPendingAction(null)
     setActionError(null)
+    setIsBulkOpen(false)
     setFormEnrollment(null)
     setFormKey((key) => key + 1)
     setIsFormOpen(true)
+  }
+
+  function openBulkPanel(): void {
+    setSuccessMessage(null)
+    setPendingAction(null)
+    setActionError(null)
+    closeForm()
+    setIsAssignmentOpen(false)
+    setIsBulkOpen(true)
+  }
+
+  function openAssignmentPanel(): void {
+    setSuccessMessage(null)
+    setPendingAction(null)
+    setActionError(null)
+    closeForm()
+    setIsBulkOpen(false)
+    setIsAssignmentOpen(true)
+  }
+
+  function handleAssigned(assignedCount: number): void {
+    setSuccessMessage(
+      `Assigned ${assignedCount} student${assignedCount === 1 ? '' : 's'} to the class group. Missing enrollments will now include them.`,
+    )
+    setBulkRefreshKey((key) => key + 1)
+    retry()
+  }
+
+  function handleBulkCompleted(summary: BulkClassEnrollmentConfirmResult): void {
+    setSuccessMessage(
+      `Enrolled ${summary.class_group.name}: created ${summary.created_count} enrollment${summary.created_count === 1 ? '' : 's'}, skipped ${summary.skipped_count}.`,
+    )
+    retry()
   }
 
   function openEditForm(enrollment: Enrollment): void {
@@ -523,9 +563,27 @@ export function EnrollmentsPage() {
               </Badge>
             )}
             {canManage && (
-              <Button disabled={isActing} type="button" onClick={openCreateForm}>
-                Create enrollment
-              </Button>
+              <>
+                <Button
+                  disabled={isActing}
+                  type="button"
+                  variant="secondary"
+                  onClick={openAssignmentPanel}
+                >
+                  Manage class groups
+                </Button>
+                <Button
+                  disabled={isActing}
+                  type="button"
+                  variant="secondary"
+                  onClick={openBulkPanel}
+                >
+                  Enroll entire class
+                </Button>
+                <Button disabled={isActing} type="button" onClick={openCreateForm}>
+                  Create enrollment
+                </Button>
+              </>
             )}
           </div>
         }
@@ -543,6 +601,21 @@ export function EnrollmentsPage() {
             <CloseIcon className="size-4" />
           </button>
         </Alert>
+      )}
+
+      {canManage && isAssignmentOpen && (
+        <ClassGroupAssignmentPanel
+          onClose={() => setIsAssignmentOpen(false)}
+          onAssigned={handleAssigned}
+        />
+      )}
+
+      {canManage && isBulkOpen && (
+        <BulkClassEnrollmentPanel
+          onClose={() => setIsBulkOpen(false)}
+          onCompleted={handleBulkCompleted}
+          refreshToken={bulkRefreshKey}
+        />
       )}
 
       {canManage && isFormOpen && (

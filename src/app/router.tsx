@@ -27,6 +27,8 @@ import {
   GradeDetailPage,
   GradesPage,
 } from '../features/grades/pages/GradesPages'
+import { RankingsPage } from '../features/rankings/pages/RankingsPage'
+import { HonorRollPage } from '../features/rankings/pages/HonorRollPage'
 import { FeeStructuresPage } from '../features/fee-structures/pages/FeeStructuresPage'
 import { FeeStructureDetailPage } from '../features/fee-structures/pages/FeeStructureDetailPage'
 import { InvoicesPage } from '../features/invoices/pages/InvoicesPage'
@@ -51,16 +53,16 @@ export const router = createBrowserRouter([
     ],
   },
   {
-    element: <RequireAuth />,
+    path: '/',
+    element: <AppLayout />,
     children: [
       {
-        path: '/',
-        element: <AppLayout />,
+        index: true,
+        element: <RoleHomePage />,
+      },
+      {
+        element: <RequireAuth />,
         children: [
-          {
-            index: true,
-            element: <RoleHomePage />,
-          },
           {
             element: <RequireRole route="students" />,
             children: [{ path: 'students', element: <StudentListPage /> }],
@@ -146,6 +148,14 @@ export const router = createBrowserRouter([
           {
             element: <RequireRole route="academicPeriods" />,
             children: [{ path: 'academic-periods', element: <AcademicPeriodsPage /> }],
+          },
+          {
+            element: <RequireRole route="rankings" />,
+            children: [{ path: 'rankings', element: <RankingsPage /> }],
+          },
+          {
+            element: <RequireRole route="rankings" />,
+            children: [{ path: 'honor-roll', element: <HonorRollPage /> }],
           },
           {
             element: <RequireRole route="students" />,

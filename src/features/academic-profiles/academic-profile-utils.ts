@@ -1,9 +1,15 @@
+import type { UserRole } from '../auth/types'
 import type {
+  AcademicProfileErrorKind,
+  AcademicProfileRequestState,
+  AcademicProfileView,
+  StudentAcademicProfileCurrentAcademicYear,
+  StudentAcademicProfileCurrentClass,
+  StudentAcademicProfileCurrentEnrollment,
   StudentAcademicProfileData,
   StudentType,
   UpdateStudentAcademicProfileFormValues,
   UpdateStudentAcademicProfileInput,
-  AcademicProfileErrorKind,
 } from './types'
 
 export const STUDENT_TYPE_OPTIONS: ReadonlyArray<{
@@ -15,7 +21,16 @@ export const STUDENT_TYPE_OPTIONS: ReadonlyArray<{
   { value: 'returning', label: 'Returning' },
 ]
 
-export function isStudentType(value: string): value is StudentType {
+export interface AcademicCurrentClassDisplay {
+  key: string
+  id: number | null
+  label: string
+  code: string | null
+}
+
+export function isStudentType(
+  value: string | null | undefined,
+): value is StudentType {
   return STUDENT_TYPE_OPTIONS.some((option) => option.value === value)
 }
 
@@ -56,20 +71,22 @@ export function formatAcademicDate(
     return fallback
   }
 
-  const dateOnly = value.trim().slice(0, 10)
-  const [year, month, day] = dateOnly.split('-').map(Number)
-
-  if (
-    !Number.isInteger(year) ||
-    !Number.isInteger(month) ||
-    !Number.isInteger(day)
-  ) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value.trim())
+  if (!match) {
     return value.trim()
   }
 
+  const year = Number(match[1])
+  const month = Number(match[2])
+  const day = Number(match[3])
   const date = new Date(Date.UTC(year, month - 1, day))
 
-  if (Number.isNaN(date.getTime())) {
+  if (
+    Number.isNaN(date.getTime()) ||
+    date.getUTCFullYear() !== year ||
+    date.getUTCMonth() !== month - 1 ||
+    date.getUTCDate() !== day
+  ) {
     return value.trim()
   }
 
@@ -92,7 +109,8 @@ export function toDateInputValue(
     return ''
   }
 
-  return value.trim().slice(0, 10)
+  const match = /^(\d{4}-\d{2}-\d{2})/.exec(value.trim())
+  return match ? match[1] : ''
 }
 
 export function getEnrollmentStatusLabel(
@@ -102,7 +120,114 @@ export function getEnrollmentStatusLabel(
     return 'Not enrolled'
   }
 
-  return status.charAt(0).toUpperCase() + status.slice(1)
+  const trimmed = status.trim()
+  return trimmed.charAt(0).toUpperCase() + trimmed.slice(1)
+}
+
+export function getAcademicYearLabel(
+  academicYear: StudentAcademicProfileCurrentAcademicYear | null | undefined,
+): string {
+  return getAcademicFieldValue(academicYear?.name, 'Not available')
+}
+
+export function getAcademicYearDateRange(
+  academicYear: StudentAcademicProfileCurrentAcademicYear | null | undefined,
+): string | null {
+  if (!academicYear?.starts_on || !academicYear.ends_on) {
+    return null
+  }
+
+  return `${formatAcademicDate(academicYear.starts_on)} – ${formatAcademicDate(
+    academicYear.ends_on,
+  )}`
+}
+
+/**
+ * Returns every distinct current class for display. Classes are never reduced
+ * to a single value, so a student enrolled in more than one class keeps all of
+ * them visible.
+ */
+export function getCurrentClassesForDisplay(
+  profile: StudentAcademicProfileData | null | undefined,
+): AcademicCurrentClassDisplay[] {
+  const seen = new Set<string>()
+  const classes: AcademicCurrentClassDisplay[] = []
+
+  for (const currentClass of profile?.current_classes ?? []) {
+    const name = currentClass.name?.trim() ?? ''
+    const code = currentClass.code?.trim() ?? ''
+
+    if (!name && !code) {
+      continue
+    }
+
+    const key =
+      currentClass.id !== null && currentClass.id !== undefined
+        ? `id:${currentClass.id}`
+        : `class:${name}|${code}`
+
+    if (seen.has(key)) {
+      continue
+    }
+
+    seen.add(key)
+    classes.push({
+      key,
+      id: currentClass.id,
+      label: name || code,
+      code: name ? code || null : null,
+    })
+  }
+
+  return classes
+}
+
+export function getCurrentClassLabel(
+  currentClass: StudentAcademicProfileCurrentClass | null | undefined,
+): string {
+  return (
+    currentClass?.name?.trim() ||
+    currentClass?.code?.trim() ||
+    'Not assigned'
+  )
+}
+
+export function getCourseOfferingCourseLabel(
+  enrollment: StudentAcademicProfileCurrentEnrollment,
+): string {
+  return getAcademicFieldValue(
+    enrollment.course_offering.course?.title,
+    'Unknown course',
+  )
+}
+
+export function getCourseOfferingCourseCode(
+  enrollment: StudentAcademicProfileCurrentEnrollment,
+): string | null {
+  const code = enrollment.course_offering.course?.code?.trim()
+  return code ? code : null
+}
+
+export function getCourseOfferingClassLabel(
+  enrollment: StudentAcademicProfileCurrentEnrollment,
+): string {
+  return getCurrentClassLabel(enrollment.course_offering.class_group)
+}
+
+export function getCourseOfferingClassCode(
+  enrollment: StudentAcademicProfileCurrentEnrollment,
+): string | null {
+  const code = enrollment.course_offering.class_group?.code?.trim()
+  return code ? code : null
+}
+
+export function getCourseOfferingTermLabel(
+  enrollment: StudentAcademicProfileCurrentEnrollment,
+): string {
+  return getAcademicFieldValue(
+    enrollment.course_offering.term?.name,
+    'Not provided',
+  )
 }
 
 export function getAcademicProfileFormValues(
@@ -110,7 +235,9 @@ export function getAcademicProfileFormValues(
 ): UpdateStudentAcademicProfileFormValues {
   return {
     admission_date: toDateInputValue(profile?.admission_date),
-    student_type: profile?.student_type ?? '',
+    student_type: isStudentType(profile?.student_type)
+      ? profile.student_type
+      : '',
     graduation_date: toDateInputValue(profile?.graduation_date),
   }
 }
@@ -125,7 +252,9 @@ export function buildUpdateAcademicProfileInput(
 ): UpdateStudentAcademicProfileInput {
   return {
     admission_date: optionalValue(values.admission_date),
-    student_type: values.student_type ? values.student_type : null,
+    student_type: isStudentType(values.student_type)
+      ? values.student_type
+      : null,
     graduation_date: optionalValue(values.graduation_date),
   }
 }
@@ -136,6 +265,12 @@ export function hasCurrentEnrollments(
   return Boolean(profile?.current_enrollments?.length)
 }
 
+export function hasCurrentClasses(
+  profile: StudentAcademicProfileData | null | undefined,
+): boolean {
+  return Boolean(profile?.current_classes?.length)
+}
+
 export function buildStudentAcademicProfilePath(
   studentId: number | string,
 ): string {
@@ -143,10 +278,25 @@ export function buildStudentAcademicProfilePath(
 }
 
 export function buildStudentAcademicProfileKey(
-  studentId: number,
+  studentId: number | string,
   retryCount: number,
 ): string {
   return JSON.stringify(['student-academic-profile', studentId, retryCount])
+}
+
+// ---------- Permissions ----------
+
+/**
+ * The backend authorizes academic profile reads through the student view
+ * policy. Admins can always view; teachers can view only students the backend
+ * allows them to access. Other roles are not assumed to have access.
+ */
+export function canViewAcademicProfile(role: UserRole | null): boolean {
+  return role === 'admin' || role === 'teacher'
+}
+
+export function canManageAcademicProfile(role: UserRole | null): boolean {
+  return role === 'admin'
 }
 
 // ---------- Error handling ----------
@@ -154,6 +304,7 @@ export function buildStudentAcademicProfileKey(
 interface AcademicProfileApiErrorLike {
   status: number
   message: string
+  validationErrors: Record<string, string[]>
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -168,10 +319,25 @@ export function getAcademicProfileApiError(
   }
 
   const message = typeof error.message === 'string' ? error.message : ''
+  const validationErrors: Record<string, string[]> = {}
+
+  if (isRecord(error.validationErrors)) {
+    for (const [field, messages] of Object.entries(error.validationErrors)) {
+      if (Array.isArray(messages)) {
+        const validMessages = messages.filter(
+          (candidate): candidate is string => typeof candidate === 'string',
+        )
+        if (validMessages.length > 0) {
+          validationErrors[field] = validMessages
+        }
+      }
+    }
+  }
 
   return {
     status: error.status,
     message,
+    validationErrors,
   }
 }
 
@@ -206,8 +372,12 @@ export function getAcademicProfileErrorMessage(
         return 'You do not have permission to view or change academic records.'
       case 404:
         return 'The student or academic profile could not be found. Refresh and try again.'
-      case 422:
-        return apiError.message || fallback
+      case 422: {
+        const firstValidationError = Object.values(
+          apiError.validationErrors,
+        ).flat()[0]
+        return firstValidationError ?? (apiError.message || fallback)
+      }
       default:
         return apiError.message || fallback
     }
@@ -218,6 +388,23 @@ export function getAcademicProfileErrorMessage(
   }
 
   return fallback
+}
+
+export function getAcademicProfileLoadErrorMessage(
+  error: unknown,
+  fallback: string,
+): string {
+  const apiError = getAcademicProfileApiError(error)
+
+  if (apiError?.status === 404) {
+    return 'The student or academic profile could not be found. Refresh and try again.'
+  }
+
+  if (apiError?.status === 422) {
+    return 'The academic profile request was rejected. Refresh the page and try again.'
+  }
+
+  return getAcademicProfileErrorMessage(error, fallback)
 }
 
 export function getAcademicProfileLoadErrorCopy(
@@ -232,46 +419,34 @@ export function getAcademicProfileLoadErrorCopy(
     case 'forbidden':
       return {
         title: 'Academic profile access denied',
-        description: 'You do not have permission to view this student\'s academic records.',
+        description:
+          'You do not have permission to view this student\'s academic records.',
       }
     case 'not-found':
       return {
         title: 'Student not found',
-        description: 'This student record could not be found. Return to the student list and try again.',
+        description:
+          'This student record could not be found. Return to the student list and try again.',
       }
     case 'validation':
       return {
         title: 'Academic profile could not be loaded',
-        description: 'The request was rejected. Refresh the page and try again.',
+        description:
+          'The request was rejected. Refresh the page and try again.',
       }
     case 'error':
       return {
         title: 'Academic profile could not be loaded',
-        description: 'The academic profile could not be retrieved. Please try again.',
+        description:
+          'The academic profile could not be retrieved. Please try again.',
       }
   }
 }
 
 // ---------- View state derivation ----------
 
-export type AcademicProfileState =
-  | { key: string; status: 'success'; data: StudentAcademicProfileData }
-  | {
-      key: string
-      status: 'error'
-      kind: AcademicProfileErrorKind
-      message: string
-    }
-
-export interface AcademicProfileView {
-  data: StudentAcademicProfileData | null
-  errorKind: AcademicProfileErrorKind | null
-  errorMessage: string | null
-  isLoading: boolean
-}
-
 export function deriveAcademicProfileView(
-  state: AcademicProfileState | null,
+  state: AcademicProfileRequestState | null,
   key: string,
   hasContext: boolean,
 ): AcademicProfileView {

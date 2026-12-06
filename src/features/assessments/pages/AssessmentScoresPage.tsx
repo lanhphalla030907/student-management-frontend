@@ -1,205 +1,299 @@
-import { type FormEvent, useState } from 'react'
+import { type FormEvent, useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { Badge } from '../../../components/ui/Badge'
 import { Button } from '../../../components/ui/Button'
 import { Card } from '../../../components/ui/Card'
 import { DataTable, type TableColumn } from '../../../components/ui/DataTable'
-import { Alert, EmptyState, ErrorState } from '../../../components/ui/Feedback'
+import { Alert, EmptyState, ErrorState, LoadingState } from '../../../components/ui/Feedback'
 import { FormField } from '../../../components/ui/FormField'
 import { Input } from '../../../components/ui/Input'
 import { PageHeader } from '../../../components/ui/PageHeader'
 import { Pagination } from '../../../components/ui/Pagination'
 import { Select } from '../../../components/ui/Select'
 import { TableSkeleton } from '../../../components/ui/Skeleton'
-import { ApiError } from '../../../lib/api-client'
+import { useAuth } from '../../auth/useAuth'
 import { useCourseOfferingEnrollments } from '../../enrollments/hooks/useEnrollments'
 import type { CourseOfferingEnrollmentQuery } from '../../enrollments/types'
-import {
-  createAssessmentScore,
-  updateAssessmentScore,
-} from '../assessments-api'
-import { useAssessment, useAssessmentScores } from '../hooks/useAssessments'
+import { batchSaveAssessmentScores } from '../assessments-api'
+import { useAllAssessmentScores, useAssessment } from '../hooks/useAssessments'
 import type {
   AssessmentScore,
-  AssessmentScoreInput,
+  AssessmentScoreBatchError,
+  AssessmentScoreBatchItemInput,
 } from '../types'
+import type { CourseOfferingEnrollment } from '../../enrollments/types'
+
+interface GradebookRow {
+  enrollment: CourseOfferingEnrollment
+  score: string
+  remarks: string | null
+  hasExistingScore: boolean
+  isDirty: boolean
+  error?: string
+  saving?: boolean
+}
 
 function readPositiveInteger(value: string | undefined, fallback: number): number {
   const parsed = Number(value)
-  return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback
+  if (Number.isInteger(parsed) && parsed > 0) {
+    return parsed
+  }
+  return fallback
 }
 
 function getErrorMessage(error: unknown, fallback: string): string {
-  return error instanceof Error ? error.message : fallback
+  if (error instanceof Error) {
+    return error.message
+  }
+  return fallback
 }
 
 export function AssessmentScoresPage() {
+  const { user } = useAuth()
+  const canManageScores =
+    user !== null && (user.role === 'admin' || user.role === 'teacher')
   const { assessmentId: routeAssessmentId } = useParams()
   const assessmentId = readPositiveInteger(routeAssessmentId, 0) || null
-  const [page, setPage] = useState(1)
-  const [perPage, setPerPage] = useState(10)
-  const [scoreForm, setScoreForm] = useState<AssessmentScore | 'create' | null>(
-    null,
-  )
+
+  const [enrollmentPage, setEnrollmentPage] = useState(1)
+  const [enrollmentPerPage, setEnrollmentPerPage] = useState(25)
   const [enrollmentSearchInput, setEnrollmentSearchInput] = useState('')
   const [enrollmentSearch, setEnrollmentSearch] = useState('')
-  const [enrollmentPage, setEnrollmentPage] = useState(1)
   const [isSaving, setIsSaving] = useState(false)
-  const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({})
-  const [formError, setFormError] = useState<string | null>(null)
+  const [saveErrors, setSaveErrors] = useState<AssessmentScoreBatchError[]>([])
   const [successMessage, setSuccessMessage] = useState<string | null>(null)
+
   const assessment = useAssessment(assessmentId)
-  const scores = useAssessmentScores(assessmentId, { page, perPage })
-  const courseOfferingId = assessment.data?.course_offering.id ?? null
-  const isCreating = scoreForm === 'create'
+  const allScores = useAllAssessmentScores(assessmentId)
+
+  const courseOfferingId = assessment.data?.course_offering?.id ?? null
+  const isAutomaticAssessment =
+    Boolean(assessment.data?.is_automatic) ||
+    assessment.data?.type === 'attendance'
+
   const rosterQuery: CourseOfferingEnrollmentQuery | null =
-    isCreating && courseOfferingId !== null
+    courseOfferingId !== null
       ? {
           courseOfferingId,
           search: enrollmentSearch,
           status: '',
           page: enrollmentPage,
-          perPage: 10,
+          perPage: enrollmentPerPage,
         }
       : null
+
   const roster = useCourseOfferingEnrollments(rosterQuery)
-  const existingEnrollmentIds = new Set(
-    (scores.data?.data ?? [])
-      .map((score) => score.enrollment.id)
-      .filter((id): id is number => id !== null),
-  )
-  const eligibleEnrollments = (roster.data?.data ?? []).filter(
-    (enrollment) =>
-      enrollment.status !== 'dropped' &&
-      !existingEnrollmentIds.has(enrollment.id),
-  )
 
-  function closeScoreForm(): void {
-    setScoreForm(null)
-    setFieldErrors({})
-    setFormError(null)
+  const existingScoresMap = useMemo(() => {
+    const map = new Map<number, AssessmentScore>()
+    for (const score of allScores.data ?? []) {
+      if (score.enrollment?.id !== null) {
+        map.set(score.enrollment.id, score)
+      }
+    }
+    return map
+  }, [allScores.data])
+
+  const gradebookRows = useMemo((): GradebookRow[] => {
+    return (roster.data?.data ?? []).map((enrollment) => {
+      const existing = existingScoresMap.get(enrollment.id)
+      return {
+        enrollment,
+        score: existing?.score ?? '',
+        remarks: existing?.remarks ?? null,
+        hasExistingScore: existing !== undefined,
+        isDirty: false,
+        saving: false,
+      }
+    })
+  }, [roster.data?.data, existingScoresMap])
+
+  const [rows, setRows] = useState<GradebookRow[]>(gradebookRows)
+
+  useEffect(() => {
+    setRows(gradebookRows)
+  }, [gradebookRows])
+
+  function handleScoreChange(
+    enrollmentId: number,
+    field: 'score' | 'remarks',
+    value: string,
+  ): void {
+    setRows((prev) =>
+      prev.map((row) => {
+        if (row.enrollment.id !== enrollmentId) {
+          return row
+        }
+        if (field === 'score') {
+          return { ...row, score: value, isDirty: true, error: undefined }
+        }
+        return { ...row, remarks: value, isDirty: true, error: undefined }
+      }),
+    )
   }
 
-  function openCreateForm(): void {
-    setScoreForm('create')
-    setFieldErrors({})
-    setFormError(null)
-    setSuccessMessage(null)
-    setEnrollmentPage(1)
+  function validateScore(score: string, maxScore: string): string | undefined {
+    if (score.trim() === '') {
+      return 'Score is required.'
+    }
+    const numericScore = Number(score)
+    if (isNaN(numericScore)) {
+      return 'Score must be a number.'
+    }
+    if (numericScore < 0) {
+      return 'Score cannot be negative.'
+    }
+    const max = Number(maxScore)
+    if (numericScore > max) {
+      return 'Score cannot exceed the maximum score.'
+    }
+    return undefined
   }
 
-  function openEditForm(score: AssessmentScore): void {
-    setScoreForm(score)
-    setFieldErrors({})
-    setFormError(null)
-    setSuccessMessage(null)
-  }
-
-  async function handleSubmit(
-    event: FormEvent<HTMLFormElement>,
-  ): Promise<void> {
+  async function handleSaveAll(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault()
-    if (!scoreForm || isSaving) {
+    if (assessmentId === null || isSaving || isAutomaticAssessment) {
+      return
+    }
+    if (assessment.data === null) {
       return
     }
 
-    setFieldErrors({})
-    setFormError(null)
-    setSuccessMessage(null)
-    const formData = new FormData(event.currentTarget)
-    const score = String(formData.get('score') ?? '')
-    const remarks = String(formData.get('remarks') ?? '').trim() || null
+    const maxScore = assessment.data.max_score
+    const validationErrors: AssessmentScoreBatchError[] = []
+    const items: AssessmentScoreBatchItemInput[] = []
+
+    for (const row of rows) {
+      if (row.isDirty === false) {
+        continue
+      }
+      const error = validateScore(row.score, maxScore)
+      if (error !== undefined) {
+        validationErrors.push({
+          enrollment_id: row.enrollment.id,
+          message: error,
+        })
+      }
+      items.push({
+        enrollment_id: row.enrollment.id,
+        score: row.score,
+        remarks: row.remarks?.trim() || null,
+      })
+    }
+
+    if (validationErrors.length > 0) {
+      setRows((prev) =>
+        prev.map((row) => {
+          const err = validationErrors.find(
+            (e) => e.enrollment_id === row.enrollment.id,
+          )
+          if (err === undefined) {
+            return row
+          }
+          return { ...row, error: err.message }
+        }),
+      )
+      setSaveErrors(validationErrors)
+      return
+    }
+
+    if (items.length === 0) {
+      setSuccessMessage('No changes to save.')
+      return
+    }
 
     setIsSaving(true)
-    try {
-      if (scoreForm === 'create' && assessmentId !== null) {
-        const enrollmentId = Number(formData.get('enrollment_id') ?? 0)
-        const input: AssessmentScoreInput = {
-          enrollment_id: enrollmentId,
-          score,
-          remarks,
+    setSaveErrors([])
+    setSuccessMessage(null)
+    setRows((prev) =>
+      prev.map((row) => {
+        if (row.isDirty === true) {
+          return { ...row, saving: true, error: undefined }
         }
-        await createAssessmentScore(assessmentId, input)
-        setSuccessMessage('Assessment score created successfully.')
-      } else if (scoreForm !== 'create') {
-        await updateAssessmentScore(scoreForm.id, { score, remarks })
-        setSuccessMessage('Assessment score updated successfully.')
-      }
+        return row
+      }),
+    )
 
-      closeScoreForm()
-      scores.retry()
-    } catch (error) {
-      if (error instanceof ApiError) {
-        setFieldErrors(error.validationErrors)
+    try {
+      const result = await batchSaveAssessmentScores(assessmentId, items)
+
+      if (result.errors.length > 0) {
+        setRows((prev) =>
+          prev.map((row) => {
+            const err = result.errors.find(
+              (e) => e.enrollment_id === row.enrollment.id,
+            )
+            if (err !== undefined) {
+              return { ...row, saving: false, error: err.message }
+            }
+            return { ...row, saving: false, isDirty: false }
+          }),
+        )
+        setSaveErrors(result.errors)
+      } else {
+        setRows((prev) =>
+          prev.map((row) => {
+            const created = result.created.find(
+              (s) => s.enrollment?.id === row.enrollment.id,
+            )
+            const updated = result.updated.find(
+              (s) => s.enrollment?.id === row.enrollment.id,
+            )
+            const saved = created ?? updated
+            if (row.isDirty === false) {
+              return { ...row, saving: false }
+            }
+            return {
+              ...row,
+              saving: false,
+              isDirty: false,
+              hasExistingScore: true,
+              score: saved?.score ?? row.score,
+              remarks: saved?.remarks ?? row.remarks,
+            }
+          }),
+        )
+        allScores.retry()
+        setSuccessMessage('All scores saved successfully.')
       }
-      setFormError(
-        getErrorMessage(error, 'The assessment score could not be saved.'),
+    } catch (error) {
+      const message = getErrorMessage(error, 'Failed to save scores.')
+      setRows((prev) =>
+        prev.map((row) => {
+          const submitted = items.some(
+            (item) => item.enrollment_id === row.enrollment.id,
+          )
+          if (submitted) {
+            return { ...row, saving: false, isDirty: false, error: message }
+          }
+          return row
+        }),
       )
+      setSaveErrors([{ enrollment_id: 0, message }])
     } finally {
       setIsSaving(false)
     }
   }
 
-  const columns: TableColumn<AssessmentScore>[] = [
-    {
-      key: 'student',
-      header: 'Student',
-      render: (score) => (
-        <div>
-          <p className="font-medium text-ink">
-            {score.enrollment.student.name ?? 'Student unavailable'}
-          </p>
-          <p className="mt-1 text-xs text-muted">
-            {score.enrollment.student.email ?? '—'}
-          </p>
-        </div>
-      ),
-    },
-    {
-      key: 'status',
-      header: 'Enrollment',
-      render: (score) => (
-        <Badge
-          variant={
-            score.enrollment.status === 'enrolled'
-              ? 'success'
-              : score.enrollment.status === 'completed'
-                ? 'info'
-                : 'neutral'
-          }
-        >
-          {score.enrollment.status ?? 'Unknown'}
-        </Badge>
-      ),
-    },
-    {
-      key: 'score',
-      header: 'Score',
-      className: 'whitespace-nowrap tabular-nums',
-      render: (score) =>
-        `${score.score} / ${score.assessment.max_score ?? '—'}`,
-    },
-    {
-      key: 'remarks',
-      header: 'Remarks',
-      render: (score) => score.remarks ?? '—',
-    },
-    {
-      key: 'actions',
-      header: 'Actions',
-      render: (score) => (
-        <Button
-          size="sm"
-          type="button"
-          variant="ghost"
-          onClick={() => openEditForm(score)}
-        >
-          Edit
-        </Button>
-      ),
-    },
-  ]
+  function handleSearch(): void {
+    setEnrollmentSearch(enrollmentSearchInput.trim())
+    setEnrollmentPage(1)
+  }
 
+  function handlePageChange(page: number): void {
+    setEnrollmentPage(page)
+  }
+
+  function handlePerPageChange(
+    event: React.ChangeEvent<HTMLSelectElement>,
+  ): void {
+    setEnrollmentPerPage(Number(event.currentTarget.value))
+    setEnrollmentPage(1)
+  }
+
+  const enrollmentTotal = roster.data?.pagination.total ?? 0
+  const enrollmentCurrentPage = roster.data?.pagination.current_page ?? 1
+  const enrollmentLastPage = roster.data?.pagination.last_page ?? 1
   if (assessmentId === null) {
     return (
       <ErrorState
@@ -212,7 +306,7 @@ export function AssessmentScoresPage() {
   if (assessment.isLoading) {
     return (
       <Card className="p-5">
-        <TableSkeleton columns={2} rows={3} />
+        <TableSkeleton columns={6} rows={5} />
       </Card>
     )
   }
@@ -229,21 +323,178 @@ export function AssessmentScoresPage() {
     )
   }
 
-  if (!assessment.data) {
+  if (assessment.data === null) {
     return null
   }
 
   const offering = assessment.data.course_offering
   const offeringDescription = [
-    offering.course.title,
-    offering.course.code,
-    offering.class_group.name,
+    offering.course?.title,
+    offering.course?.code,
+    offering.class_group?.name,
     offering.academic_year,
     offering.term,
   ]
-    .filter(Boolean)
+    .filter((part) => Boolean(part))
     .join(' · ')
 
+  const maxScore = assessment.data.max_score
+
+  const columns: TableColumn<GradebookRow>[] = [
+    {
+      key: 'student',
+      header: 'Student',
+      render: (row) => (
+        <div>
+          <p className="font-medium text-ink">
+            {row.enrollment.student.name ?? 'Student unavailable'}
+          </p>
+          <p className="mt-1 text-xs text-muted">
+            {row.enrollment.student.email ?? '—'}
+          </p>
+        </div>
+      ),
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      className: 'whitespace-nowrap',
+      render: (row) => (
+        <Badge
+          variant={
+            row.enrollment.status === 'enrolled'
+              ? 'success'
+              : row.enrollment.status === 'completed'
+                ? 'info'
+                : 'neutral'
+          }
+        >
+          {row.enrollment.status ?? 'Unknown'}
+        </Badge>
+      ),
+    },
+    {
+      key: 'score',
+      header: `Score (max ${maxScore})`,
+      className: 'whitespace-nowrap tabular-nums',
+      render: (row) => (
+        <Input
+          type="number"
+          step="0.01"
+          min="0"
+          max={maxScore}
+          value={row.score}
+          onChange={(e) =>
+            handleScoreChange(row.enrollment.id, 'score', e.currentTarget.value)
+          }
+          disabled={
+            canManageScores === false ||
+            isAutomaticAssessment ||
+            Boolean(row.saving)
+          }
+          className={
+            row.error
+              ? 'border-danger-600 focus-visible:border-danger-600 focus-visible:ring-danger-100'
+              : row.isDirty
+                ? 'border-brand-600 focus-visible:border-brand-600 focus-visible:ring-brand-100'
+                : ''
+          }
+          aria-invalid={row.error !== undefined}
+          aria-describedby={
+            row.error !== undefined
+              ? `score-error-${row.enrollment.id}`
+              : undefined
+          }
+        />
+      ),
+    },
+    {
+      key: 'remarks',
+      header: 'Remarks',
+      render: (row) => (
+        <Input
+          type="text"
+          value={row.remarks ?? ''}
+          onChange={(e) =>
+            handleScoreChange(
+              row.enrollment.id,
+              'remarks',
+              e.currentTarget.value,
+            )
+          }
+          disabled={
+            canManageScores === false ||
+            isAutomaticAssessment ||
+            Boolean(row.saving)
+          }
+          className={
+            row.isDirty
+              ? 'border-brand-600 focus-visible:border-brand-600 focus-visible:ring-brand-100'
+              : ''
+          }
+          placeholder="Optional"
+        />
+      ),
+    },
+    {
+      key: 'saved',
+      header: canManageScores ? 'Status' : '',
+      className: 'whitespace-nowrap',
+      render: (row) => {
+        if (canManageScores === false) {
+          return null
+        }
+        if (row.saving === true) {
+          return (
+            <span className="inline-flex items-center gap-1.5 text-xs text-brand-600">
+              <span
+                className="size-3 animate-spin rounded-full border-2 border-current border-r-transparent"
+                aria-hidden="true"
+              />
+              Saving
+            </span>
+          )
+        }
+        if (row.error !== undefined) {
+          return (
+            <span
+              id={`score-error-${row.enrollment.id}`}
+              className="inline-flex items-center gap-1.5 text-xs text-danger-600"
+              role="alert"
+            >
+              <span
+                className="size-1.5 rounded-full bg-danger-600"
+                aria-hidden="true"
+              />
+              {row.error}
+            </span>
+          )
+        }
+        if (row.isDirty) {
+          return (
+            <span className="inline-flex items-center gap-1.5 text-xs text-brand-600">
+              <span className="size-1.5 rounded-full bg-brand-600" aria-hidden="true" />
+              Unsaved
+            </span>
+          )
+        }
+        if (row.hasExistingScore) {
+          return (
+            <span className="inline-flex items-center gap-1.5 text-xs text-success-600">
+              <span className="size-1.5 rounded-full bg-success-600" aria-hidden="true" />
+              Saved
+            </span>
+          )
+        }
+        return (
+          <span className="inline-flex items-center gap-1.5 text-xs text-muted">
+            <span className="size-1.5 rounded-full bg-muted" aria-hidden="true" />
+            No score
+          </span>
+        )
+      },
+    },
+  ]
   return (
     <>
       <PageHeader
@@ -260,14 +511,23 @@ export function AssessmentScoresPage() {
         }
       />
 
-      {successMessage && (
+      {successMessage !== null && (
         <Alert className="mb-4" tone="success">
           {successMessage}
         </Alert>
       )}
-      {formError && (
+
+      {saveErrors.length > 0 && (
         <Alert className="mb-4" tone="error">
-          {formError}
+          <ul className="list-disc list-inside text-sm space-y-1">
+            {saveErrors.map((err, index) => (
+              <li key={index}>
+                {err.enrollment_id > 0
+                  ? `Student #${err.enrollment_id}: ${err.message}`
+                  : err.message}
+              </li>
+            ))}
+          </ul>
         </Alert>
       )}
 
@@ -275,261 +535,119 @@ export function AssessmentScoresPage() {
         <div className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm">
           <div>
             <p className="text-xs text-muted">Maximum score</p>
-            <p className="mt-1 font-medium text-ink">
-              {assessment.data.max_score}
-            </p>
+            <p className="mt-1 font-medium text-ink">{maxScore}</p>
           </div>
           <div>
             <p className="text-xs text-muted">Weight</p>
-            <p className="mt-1 font-medium text-ink">
-              {assessment.data.weight}%
-            </p>
+            <p className="mt-1 font-medium text-ink">{assessment.data.weight}%</p>
           </div>
-          {assessment.data.description && (
-            <p className="col-span-2 text-muted">
-              {assessment.data.description}
-            </p>
+          {assessment.data.description !== null && (
+            <p className="col-span-2 text-muted">{assessment.data.description}</p>
           )}
         </div>
-        <Button
-          disabled={courseOfferingId === null}
-          type="button"
-          onClick={openCreateForm}
-        >
-          Add score
-        </Button>
+        {isAutomaticAssessment ? (
+          <span className="text-xs text-muted">
+            Automatic attendance assessment — scores are calculated from attendance records.
+          </span>
+        ) : null}
       </Card>
 
-      {scoreForm && (
-        <Card className="mb-5 p-4 sm:p-5">
-          <form
-            aria-busy={isSaving}
-            className="grid grid-cols-1 gap-4 sm:grid-cols-2"
-            key={scoreForm === 'create' ? 'create-score' : `edit-${scoreForm.id}`}
-            onSubmit={handleSubmit}
-          >
-            <h2 className="text-lg font-semibold text-ink sm:col-span-2">
-              {scoreForm === 'create' ? 'Add assessment score' : 'Edit score'}
-            </h2>
-            {scoreForm === 'create' ? (
-              <>
-                <div className="sm:col-span-2">
-                  <FormField
-                    htmlFor="score-student-search"
-                    label="Find enrolled student"
+      {isAutomaticAssessment ? (
+        <Alert className="mb-4" tone="info">
+          Scores for automatic attendance assessments are calculated dynamically from daily
+          attendance records and cannot be added or edited manually.
+        </Alert>
+      ) : (
+        <Card className="mb-5 overflow-hidden">
+          <form onSubmit={handleSaveAll}>
+            <div className="overflow-x-auto">
+              {rows.length === 0 && roster.isLoading === false ? (
+                <EmptyState
+                  title="No enrolled students"
+                  description="No students are currently enrolled in this course offering."
+                />
+              ) : roster.isLoading ? (
+                <TableSkeleton columns={6} rows={5} />
+              ) : (
+                <DataTable
+                  caption="Gradebook — enter or edit scores"
+                  columns={columns}
+                  getRowKey={(row) => row.enrollment.id}
+                  rows={rows}
+                  emptyTitle="No enrolled students"
+                  emptyDescription="No students are currently enrolled in this course offering."
+                />
+              )}
+            </div>
+
+            <div className="border-t border-line p-4 flex flex-wrap items-center justify-between gap-4">
+              <FormField htmlFor="enrollment-search" label="Search">
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <Input
+                    id="enrollment-search"
+                    placeholder="Search by name or email"
+                    value={enrollmentSearchInput}
+                    onChange={(e) =>
+                      setEnrollmentSearchInput(e.currentTarget.value)
+                    }
+                    className="w-full sm:w-64"
+                  />
+                  <Button
+                    disabled={roster.isLoading}
+                    type="button"
+                    variant="secondary"
+                    onClick={handleSearch}
                   >
-                    <div className="flex flex-col gap-2 sm:flex-row">
-                      <Input
-                        id="score-student-search"
-                        placeholder="Search by name or email"
-                        value={enrollmentSearchInput}
-                        onChange={(event) =>
-                          setEnrollmentSearchInput(event.currentTarget.value)
-                        }
-                      />
-                      <Button
-                        disabled={roster.isLoading}
-                        type="button"
-                        variant="secondary"
-                        onClick={() => {
-                          setEnrollmentPage(1)
-                          setEnrollmentSearch(enrollmentSearchInput.trim())
-                        }}
-                      >
-                        Search
-                      </Button>
-                    </div>
-                  </FormField>
+                    Search
+                  </Button>
                 </div>
-                {roster.error && (
-                  <Alert
-                    className="sm:col-span-2"
-                    tone="error"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <span>{roster.error}</span>
-                      <Button
-                        size="sm"
-                        type="button"
-                        variant="secondary"
-                        onClick={roster.retry}
-                      >
-                        Retry students
-                      </Button>
-                    </div>
-                  </Alert>
-                )}
-                <div className="sm:col-span-2">
-                  <FormField
-                    error={fieldErrors.enrollment_id?.join(' ')}
-                    htmlFor="score-enrollment"
-                    label="Enrolled student"
-                  >
+              </FormField>
+
+              <div className="flex items-center gap-4">
+                <Pagination
+                  currentPage={enrollmentCurrentPage}
+                  lastPage={enrollmentLastPage}
+                  total={enrollmentTotal}
+                  perPage={enrollmentPerPage}
+                  onPageChange={handlePageChange}
+                  label="Gradebook roster pagination"
+                />
+                <div className="w-28">
+                  <FormField htmlFor="gradebook-per-page" label="Per page">
                     <Select
-                      disabled={roster.isLoading || Boolean(roster.error)}
-                      id="score-enrollment"
-                      invalid={Boolean(fieldErrors.enrollment_id)}
-                      name="enrollment_id"
-                      required
+                      id="gradebook-per-page"
+                      value={String(enrollmentPerPage)}
+                      onChange={handlePerPageChange}
                     >
-                      <option value="">
-                        {roster.isLoading
-                          ? 'Loading enrollments…'
-                          : 'Select an enrolled student'}
-                      </option>
-                      {eligibleEnrollments.map((enrollment) => (
-                        <option key={enrollment.id} value={enrollment.id}>
-                          {enrollment.student.name} ({enrollment.student.email})
-                          {' — '}
-                          {enrollment.status}
+                      {[10, 25, 50, 100].map((size) => (
+                        <option key={size} value={size}>
+                          {size}
                         </option>
                       ))}
                     </Select>
-                    {!roster.isLoading &&
-                      !roster.error &&
-                      eligibleEnrollments.length === 0 && (
-                        <p className="mt-1.5 text-xs text-muted">
-                          No eligible enrollments are available on this page.
-                        </p>
-                      )}
                   </FormField>
-                  {roster.data && (
-                    <Pagination
-                      currentPage={roster.data.pagination.current_page}
-                      label="Enrollment search pagination"
-                      lastPage={roster.data.pagination.last_page}
-                      onPageChange={setEnrollmentPage}
-                      perPage={roster.data.pagination.per_page}
-                      total={roster.data.pagination.total}
-                    />
-                  )}
                 </div>
-              </>
-            ) : (
-              <div className="sm:col-span-2">
-                <p className="text-sm text-muted">
-                  {scoreForm.enrollment.student.name ?? 'Student unavailable'}
-                  {scoreForm.enrollment.status
-                    ? ` · ${scoreForm.enrollment.status}`
-                    : ''}
-                </p>
               </div>
-            )}
-            <FormField
-              error={fieldErrors.score?.join(' ')}
-              helperText={`Score must be between 0 and ${assessment.data.max_score}.`}
-              htmlFor="assessment-score-value"
-              label="Score"
-            >
-              <Input
-                defaultValue={scoreForm === 'create' ? '' : scoreForm.score}
-                id="assessment-score-value"
-                invalid={Boolean(fieldErrors.score)}
-                max={assessment.data.max_score}
-                min="0"
-                name="score"
-                required
-                step="0.01"
-                type="number"
-              />
-            </FormField>
-            <FormField
-              error={fieldErrors.remarks?.join(' ')}
-              htmlFor="assessment-score-remarks"
-              label="Remarks"
-            >
-              <textarea
-                className="min-h-24 w-full rounded-control border border-line bg-surface px-3 py-2 text-sm text-ink focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:outline-none"
-                defaultValue={scoreForm === 'create' ? '' : scoreForm.remarks ?? ''}
-                id="assessment-score-remarks"
-                name="remarks"
-              />
-            </FormField>
-            <div className="flex flex-wrap gap-2 sm:col-span-2">
+            </div>
+
+            <div className="border-t border-line p-4 flex justify-end">
               <Button
-                disabled={
-                  isSaving ||
-                  (scoreForm === 'create' &&
-                    (roster.isLoading || Boolean(roster.error)))
-                }
+                disabled={isSaving || canManageScores === false}
                 loading={isSaving}
                 type="submit"
               >
-                {scoreForm === 'create' ? 'Save score' : 'Update score'}
-              </Button>
-              <Button
-                disabled={isSaving}
-                type="button"
-                variant="secondary"
-                onClick={closeScoreForm}
-              >
-                Cancel
+                Save All
               </Button>
             </div>
           </form>
         </Card>
       )}
 
-      <Card className="overflow-hidden">
-        {scores.isLoading ? (
-          <TableSkeleton columns={5} rows={5} />
-        ) : scores.error ? (
-          <div className="p-5">
-            <ErrorState
-              description={scores.error}
-              onRetry={scores.retry}
-              title="Assessment scores could not be loaded"
-            />
-          </div>
-        ) : scores.data?.data.length === 0 ? (
-          <EmptyState
-            title="No scores recorded"
-            description="Add a score for an enrolled student in this course offering."
-          />
-        ) : scores.data ? (
-          <>
-            <DataTable
-              caption="Assessment scores"
-              columns={columns}
-              getRowKey={(score) => score.id}
-              rows={scores.data.data}
-            />
-            <div className="border-t border-line">
-              <Pagination
-                currentPage={scores.data.pagination.current_page}
-                label="Assessment score pagination"
-                lastPage={scores.data.pagination.last_page}
-                onPageChange={setPage}
-                perPage={scores.data.pagination.per_page}
-                total={scores.data.pagination.total}
-              />
-            </div>
-            <div className="flex justify-end border-t border-line p-4">
-              <div className="w-28">
-                <FormField
-                  htmlFor="assessment-scores-per-page"
-                  label="Per page"
-                >
-                  <Select
-                    id="assessment-scores-per-page"
-                    value={String(perPage)}
-                    onChange={(event) => {
-                      setPerPage(Number(event.currentTarget.value))
-                      setPage(1)
-                    }}
-                  >
-                    {[10, 25, 50, 100].map((size) => (
-                      <option key={size} value={size}>
-                        {size}
-                      </option>
-                    ))}
-                  </Select>
-                </FormField>
-              </div>
-            </div>
-          </>
-        ) : null}
-      </Card>
+      {allScores.isLoading && roster.isLoading === false && (
+        <div className="py-6">
+          <LoadingState label="Loading existing scores…" />
+        </div>
+      )}
     </>
   )
 }

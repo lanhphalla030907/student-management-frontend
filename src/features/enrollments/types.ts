@@ -99,3 +99,42 @@ export interface CourseOfferingEnrollmentListResponse {
   data: CourseOfferingEnrollment[]
   pagination: EnrollmentPagination
 }
+
+export interface BulkClassEnrollmentInput {
+  academic_year_id: number
+  academic_term_id: number
+  class_group_id: number
+}
+
+export interface BulkClassSkippedEnrollment {
+  student_id: number
+  student_name: string
+  student_email: string | null
+  course_offering_id: number
+  course_title: string | null
+  course_code: string | null
+  existing_enrollment_id: number
+  existing_status: EnrollmentStatus
+}
+
+export interface BulkClassEnrollmentPreview {
+  academic_year: { id: number; name: string }
+  academic_term: { id: number; name: string }
+  class_group: { id: number; name: string; code: string }
+  active_student_count: number
+  active_course_offering_count: number
+  total_target_combinations: number
+  expected_enrollment_count: number
+  skipped_enrollment_count: number
+  skipped_enrollments: BulkClassSkippedEnrollment[]
+}
+
+export interface BulkClassEnrollmentConfirmResult {
+  academic_year: { id: number; name: string }
+  academic_term: { id: number; name: string }
+  class_group: { id: number; name: string; code: string }
+  active_student_count: number
+  active_course_offering_count: number
+  created_count: number
+  skipped_count: number
+}

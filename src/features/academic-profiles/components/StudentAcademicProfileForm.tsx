@@ -1,18 +1,28 @@
-import { useState } from 'react'
+import { type FormEvent, useRef, useState } from 'react'
 import { Alert } from '../../../components/ui/Feedback'
 import { Button } from '../../../components/ui/Button'
 import { Card } from '../../../components/ui/Card'
 import { FormField } from '../../../components/ui/FormField'
 import { Input } from '../../../components/ui/Input'
 import { Select } from '../../../components/ui/Select'
-import { useStudentAcademicProfile } from '../hooks/useStudentAcademicProfile'
-import type { StudentAcademicProfileData } from '../types'
-import { STUDENT_TYPE_OPTIONS, getStudentTypeLabel } from '../academic-profile-utils'
+import { ApiError } from '../../../lib/api-client'
+import {
+  buildUpdateAcademicProfileInput,
+  getAcademicProfileErrorMessage,
+  getAcademicProfileFormValues,
+  isStudentType,
+  STUDENT_TYPE_OPTIONS,
+} from '../academic-profile-utils'
+import { useUpdateStudentAcademicProfile } from '../hooks/useUpdateStudentAcademicProfile'
+import type {
+  StudentAcademicProfileData,
+  UpdateStudentAcademicProfileFormValues,
+} from '../types'
 
 interface StudentAcademicProfileFormProps {
-  profile: StudentAcademicProfileData | null | undefined
+  profile: StudentAcademicProfileData
   onCancel: () => void
-  onSaved: (message: string) => Promise<void>
+  onSaved: (profile: StudentAcademicProfileData) => void
 }
 
 export function StudentAcademicProfileForm({
@@ -20,45 +30,66 @@ export function StudentAcademicProfileForm({
   onCancel,
   onSaved,
 }: StudentAcademicProfileFormProps) {
-  const [values, setValues] = useState<{
-    admission_date: string
-    student_type: string
-    graduation_date: string
-  }>(() => getAcademicProfileFormValues(profile))
-  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [values, setValues] =
+    useState<UpdateStudentAcademicProfileFormValues>(() =>
+      getAcademicProfileFormValues(profile),
+    )
   const [formError, setFormError] = useState<string | null>(null)
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({})
+  const submissionInProgress = useRef(false)
+  const { mutate, isPending, reset } = useUpdateStudentAcademicProfile(
+    profile.student_id,
+  )
 
   function fieldError(field: string): string | undefined {
-    return formError
+    return fieldErrors[field]?.join(' ')
   }
 
-  async function handleSubmit(event: Event): Promise<void> {
+  function updateField<K extends keyof UpdateStudentAcademicProfileFormValues>(
+    field: K,
+    value: UpdateStudentAcademicProfileFormValues[K],
+  ): void {
+    setValues((current) => ({ ...current, [field]: value }))
+    setFormError(null)
+    setFieldErrors((current) => {
+      if (Object.keys(current).length === 0) {
+        return current
+      }
+
+      return {}
+    })
+  }
+
+  async function handleSubmit(
+    event: FormEvent<HTMLFormElement>,
+  ): Promise<void> {
     event.preventDefault()
-    if (isSubmitting.current) {
+    if (submissionInProgress.current) {
       return
     }
 
     setFormError(null)
     setFieldErrors({})
-    isSubmitting.current = true
-    setIsSubmitting(true)
+    reset()
+    submissionInProgress.current = true
 
     try {
-      await updateStudentAcademicProfile(profile?.student_id ?? 0, {
-        admission_date: values.admission_date,
-        student_type: values.student_type,
-        graduation_date: values.graduation_date,
-      })
-      onSaved('Academic profile updated successfully.')
-    } catch (error: any) {
-      if (error instanceof Error) {
-        setFormError(error.message)
-      } else {
-        setFormError('The academic profile could not be saved. Please try again.')
+      const updatedProfile = await mutate(
+        buildUpdateAcademicProfileInput(values),
+      )
+      onSaved(updatedProfile)
+    } catch (error) {
+      if (error instanceof ApiError) {
+        setFieldErrors(error.validationErrors)
       }
+      setFormError(
+        getAcademicProfileErrorMessage(
+          error,
+          'The academic profile could not be saved. Please try again.',
+        ),
+      )
     } finally {
-      isSubmitting.current = false
-      setIsSubmitting(false)
+      submissionInProgress.current = false
     }
   }
 
@@ -73,11 +104,12 @@ export function StudentAcademicProfileForm({
             Edit academic profile
           </h2>
           <p className="mt-1 text-sm text-muted">
-            Update admission date, student type, and graduation date.
+            Update admission date, student type, and graduation date. Derived
+            academic and enrollment fields are read-only.
           </p>
         </div>
         <Button
-          disabled={isSubmitting}
+          disabled={isPending}
           onClick={onCancel}
           size="sm"
           type="button"
@@ -94,18 +126,31 @@ export function StudentAcademicProfileForm({
       )}
 
       <form
-        aria-busy={isSubmitting}
+        aria-busy={isPending}
         aria-labelledby="student-academic-profile-form-title"
         className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3"
         onSubmit={handleSubmit}
       >
-        <fieldset className="contents" disabled={isSubmitting}>
-
+        <fieldset className="contents" disabled={isPending}>
           <div className="sm:col-span-2 xl:col-span-3">
             <h3 className="text-sm font-semibold uppercase tracking-wide text-muted">
               Admission information
             </h3>
           </div>
+
+          <FormField
+            helperText="Read-only. Update the admission number from the student profile."
+            htmlFor="student-academic-profile-admission-number"
+            label="Admission Number"
+          >
+            <Input
+              disabled
+              id="student-academic-profile-admission-number"
+              name="admission_number"
+              placeholder="Not provided"
+              value={profile.admission_number ?? ''}
+            />
+          </FormField>
 
           <FormField
             error={fieldError('admission_date')}
@@ -117,11 +162,11 @@ export function StudentAcademicProfileForm({
               id="student-academic-profile-admission-date"
               invalid={Boolean(fieldError('admission_date'))}
               name="admission_date"
+              type="date"
               value={values.admission_date}
               onChange={(event) =>
-                setValues((current) => ({ ...current, admission_date: event.target.value }))
+                updateField('admission_date', event.target.value)
               }
-              type="date"
             />
           </FormField>
 
@@ -135,9 +180,13 @@ export function StudentAcademicProfileForm({
               invalid={Boolean(fieldError('student_type'))}
               name="student_type"
               value={values.student_type}
-              onChange={(event) =>
-                setValues((current) => ({ ...current, student_type: event.target.value }))
-              }
+              onChange={(event) => {
+                const nextType = event.target.value
+                updateField(
+                  'student_type',
+                  isStudentType(nextType) ? nextType : '',
+                )
+              }}
             >
               <option value="">Not specified</option>
               {STUDENT_TYPE_OPTIONS.map((option) => (
@@ -164,26 +213,25 @@ export function StudentAcademicProfileForm({
               id="student-academic-profile-graduation-date"
               invalid={Boolean(fieldError('graduation_date'))}
               name="graduation_date"
+              type="date"
               value={values.graduation_date}
               onChange={(event) =>
-                setValues((current) => ({ ...current, graduation_date: event.target.value }))
+                updateField('graduation_date', event.target.value)
               }
-              type="date"
             />
           </FormField>
-
         </fieldset>
 
         <div className="flex flex-col-reverse gap-3 sm:col-span-2 sm:flex-row sm:justify-end xl:col-span-3">
           <Button
-            disabled={isSubmitting}
+            disabled={isPending}
             onClick={onCancel}
             type="button"
             variant="secondary"
           >
             Cancel
           </Button>
-          <Button loading={isSubmitting} type="submit">
+          <Button loading={isPending} type="submit">
             Save academic profile
           </Button>
         </div>

@@ -38,10 +38,15 @@ export function useCourseOfferings(query: CourseOfferingsListQuery) {
   const [retryCount, setRetryCount] = useState(0)
   const [state, setState] = useState<CourseOfferingsState | null>(null)
   const academicYearId = query.academicYearId ?? null
+  const enabled = query.enabled ?? true
   const { page, perPage } = query
   const key = JSON.stringify([academicYearId, page, perPage, retryCount])
 
   useEffect(() => {
+    if (!enabled) {
+      return
+    }
+
     const controller = new AbortController()
     const request: CourseOfferingsListQuery = { academicYearId, page, perPage }
 
@@ -66,17 +71,17 @@ export function useCourseOfferings(query: CourseOfferingsListQuery) {
     )
 
     return () => controller.abort()
-  }, [key, academicYearId, page, perPage])
+  }, [enabled, key, academicYearId, page, perPage])
 
   const retry = useCallback(() => {
     setRetryCount((count) => count + 1)
   }, [])
-  const currentState = state?.key === key ? state : null
+  const currentState = enabled && state?.key === key ? state : null
 
   return {
     data: currentState?.status === 'success' ? currentState.response : null,
     error: currentState?.status === 'error' ? currentState.message : null,
-    isLoading: currentState === null,
+    isLoading: enabled && currentState === null,
     retry,
   }
 }

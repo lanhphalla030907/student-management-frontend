@@ -1,5 +1,8 @@
 import { apiRequest } from '../../lib/api-client'
 import type {
+  BulkClassEnrollmentConfirmResult,
+  BulkClassEnrollmentInput,
+  BulkClassEnrollmentPreview,
   CreateEnrollmentInput,
   CourseOfferingEnrollmentListResponse,
   CourseOfferingEnrollmentQuery,
@@ -82,4 +85,28 @@ export function deleteEnrollment(id: number): Promise<null> {
   return apiRequest<null>(`enrollments/${id}`, {
     method: 'DELETE',
   })
+}
+
+export function previewBulkClassEnrollment(
+  input: BulkClassEnrollmentInput,
+): Promise<BulkClassEnrollmentPreview> {
+  return apiRequest<BulkClassEnrollmentPreview>(
+    'enrollments/bulk-class/preview',
+    {
+      method: 'POST',
+      body: input,
+    },
+  )
+}
+
+export function confirmBulkClassEnrollment(
+  input: BulkClassEnrollmentInput,
+): Promise<BulkClassEnrollmentConfirmResult> {
+  return apiRequest<BulkClassEnrollmentConfirmResult>(
+    'enrollments/bulk-class/confirm',
+    {
+      method: 'POST',
+      body: input,
+    },
+  )
 }

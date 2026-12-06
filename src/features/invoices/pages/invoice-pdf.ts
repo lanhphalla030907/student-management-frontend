@@ -6,10 +6,6 @@ import type { Invoice } from '../types'
 export function generateInvoicePDF(invoice: Invoice, payments: Payment[] = []) {
   const doc = new jsPDF()
   
-  // Brand Colors
-  const textColor: [number, number, number] = [15, 23, 42] // Tailwind Slate-900
-  const mutedColor: [number, number, number] = [100, 116, 139] // Tailwind Slate-500
-
   // Helper function to format long dates safely (removes the 'T' and time part)
   const formatDate = (dateString: string | null) => {
     if (!dateString) return '—'

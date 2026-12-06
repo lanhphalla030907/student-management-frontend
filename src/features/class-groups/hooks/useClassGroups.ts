@@ -20,12 +20,18 @@ function getErrorMessage(error: unknown): string {
 export function useClassGroups(query: ClassGroupListQuery) {
   const [retryCount, setRetryCount] = useState(0)
   const [state, setState] = useState<ClassGroupsState | null>(null)
-  const key = JSON.stringify([query.page, query.perPage, retryCount])
+  const academicYearId = query.academicYearId ?? null
+  const enabled = query.enabled ?? true
   const { page, perPage } = query
+  const key = JSON.stringify([academicYearId, page, perPage, retryCount])
 
   useEffect(() => {
+    if (!enabled) {
+      return
+    }
+
     const controller = new AbortController()
-    const request: ClassGroupListQuery = { page, perPage }
+    const request: ClassGroupListQuery = { academicYearId, page, perPage }
 
     void getClassGroups(request, controller.signal).then(
       (response) => {
@@ -45,17 +51,17 @@ export function useClassGroups(query: ClassGroupListQuery) {
     )
 
     return () => controller.abort()
-  }, [key, page, perPage])
+  }, [enabled, key, academicYearId, page, perPage])
 
   const retry = useCallback(() => {
     setRetryCount((count) => count + 1)
   }, [])
-  const currentState = state?.key === key ? state : null
+  const currentState = enabled && state?.key === key ? state : null
 
   return {
     data: currentState?.status === 'success' ? currentState.response : null,
     error: currentState?.status === 'error' ? currentState.message : null,
-    isLoading: currentState === null,
+    isLoading: enabled && currentState === null,
     retry,
   }
 }

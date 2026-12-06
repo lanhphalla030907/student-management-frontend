@@ -1,8 +1,8 @@
 @import 'tailwindcss';
 
 @theme {
-  --font-sans: "Geist", "Noto Sans Khmer", ui-sans-serif, system-ui, sans-serif;
-  --font-khmer: "Noto Sans Khmer", "Geist", sans-serif;
+  --font-sans: "Geist", "Kantumruy Pro", "Noto Sans Khmer", ui-sans-serif, system-ui, sans-serif;
+  --font-khmer: "Kantumruy Pro", "Noto Sans Khmer", "Geist", sans-serif;
 
   --color-canvas: #f8fafc;
   --color-surface: #ffffff;
@@ -53,6 +53,27 @@
   --color-info-50: #eff6ff;
   --color-info-600: #2563eb;
   --color-info-700: #1d4ed8;
+
+  /* Honor Roll — navy & gold academic theme */
+  --color-navy-50: #f1f5f9;
+  --color-navy-100: #e2e8f0;
+  --color-navy-200: #cbd5e1;
+  --color-navy-300: #94a3b8;
+  --color-navy-400: #64748b;
+  --color-navy-500: #475569;
+  --color-navy-600: #334155;
+  --color-navy-700: #1e293b;
+  --color-navy-800: #0f172a;
+  --color-navy-900: #0a0f1f;
+
+  --color-gold-50: #fffbeb;
+  --color-gold-100: #fef3c7;
+  --color-gold-200: #fde68a;
+  --color-gold-300: #fcd34d;
+  --color-gold-400: #fbbf24;
+  --color-gold-500: #f59e0b;
+  --color-gold-600: #d97706;
+  --color-gold-700: #b45309;
 
   --radius-control: 0.5rem;
   --radius-card: 0.625rem;
@@ -158,4 +179,84 @@
 
 .sidebar-scroll::-webkit-scrollbar-thumb:hover {
   background-color: theme('colors.muted');
+}
+
+/* Honor Roll print styles — clean A4 output */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 10mm;
+  }
+
+  html,
+  body {
+    background: #ffffff;
+  }
+
+  /* Preserve navy/gold colors in print where supported */
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  /* Hide application chrome when printing the Honor Roll */
+  .no-print {
+    display: none !important;
+  }
+
+  /* Isolate the printable Honor Roll board */
+  .honor-roll-print {
+    display: block !important;
+    box-shadow: none !important;
+    border: none !important;
+    padding: 0 !important;
+    max-width: 100% !important;
+  }
+
+  .honor-roll-card,
+  .honor-roll-featured {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .honor-roll-grid {
+    display: grid !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 8mm !important;
+  }
+}
+
+/* Angkor-inspired decorative border for the Honor Roll board */
+.honor-roll-frame {
+  position: relative;
+  border: 1px solid var(--color-navy-200);
+  background-color: var(--color-surface);
+}
+
+.honor-roll-frame::before {
+  content: "";
+  position: absolute;
+  inset: 6px;
+  border: 1px solid var(--color-gold-300);
+  pointer-events: none;
+}
+
+/* Subtle Khmer/Angkor motif band */
+.honor-roll-motif {
+  background-image:
+    radial-gradient(circle at 50% 0, var(--color-gold-300) 0 2px, transparent 2px),
+    linear-gradient(
+      90deg,
+      var(--color-navy-200) 0 8px,
+      transparent 8px 16px
+    );
+  background-size: 100% 8px, 16px 2px;
+  background-repeat: no-repeat, repeat-x;
+  background-position: top center, bottom left;
+}
+
+@media print {
+  .honor-roll-frame::before {
+    inset: 4px;
+  }
 }

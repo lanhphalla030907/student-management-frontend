@@ -1,5 +1,6 @@
 import { Navigate } from 'react-router'
 import { DashboardPage } from '../../../app/DashboardPage'
+import { LoadingState } from '../../../components/ui/Feedback'
 import { useAuth } from '../useAuth'
 import { canAccessRoute } from '../role-access'
 import {
@@ -11,8 +12,16 @@ import {
 export function RoleHomePage() {
   const auth = useAuth()
 
+  if (auth.status === 'loading') {
+    return (
+      <div className="grid min-h-[50vh] place-items-center p-6">
+        <LoadingState label="Checking your session…" />
+      </div>
+    )
+  }
+
   if (auth.status !== 'authenticated' || !auth.user) {
-    return <Navigate to="/login" replace />
+    return <DashboardPage />
   }
 
   const { role } = auth.user

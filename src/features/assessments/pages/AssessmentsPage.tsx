@@ -11,8 +11,10 @@ import { Pagination } from '../../../components/ui/Pagination'
 import { Select } from '../../../components/ui/Select'
 import { TableSkeleton } from '../../../components/ui/Skeleton'
 import { ApiError } from '../../../lib/api-client'
+import { useAuth } from '../../auth/useAuth'
 import { useCourseOfferings } from '../../course-offerings/hooks/useCourseOfferings'
 import type { CourseOffering } from '../../course-offerings/types'
+import { isManualAssessmentType } from '../assessment-types'
 import {
   createAssessment,
   deleteAssessment,
@@ -20,23 +22,11 @@ import {
 } from '../assessments-api'
 import { AssessmentForm } from '../components/AssessmentForm'
 import { useAssessments } from '../hooks/useAssessments'
-import type { Assessment, AssessmentInput, AssessmentType } from '../types'
+import type { Assessment, AssessmentInput } from '../types'
 
 function readPositiveInteger(value: string | null, fallback: number): number {
   const parsed = Number(value)
   return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback
-}
-
-function isAssessmentType(value: string): value is AssessmentType {
-  return [
-    'attendance',
-    'assignment',
-    'quiz',
-    'midterm',
-    'final',
-    'participation',
-    'other',
-  ].includes(value)
 }
 
 function formatOffering(offering: CourseOffering): string {
@@ -55,6 +45,10 @@ function getErrorMessage(error: unknown, fallback: string): string {
 }
 
 export function AssessmentsPage() {
+  const { user } = useAuth()
+  const isTeacher = user?.role === 'teacher'
+  const canManageManualAssessments =
+    user?.role === 'admin' || user?.role === 'teacher'
   const [searchParams, setSearchParams] = useSearchParams()
   const [isFormOpen, setIsFormOpen] = useState(false)
   const [formAssessment, setFormAssessment] = useState<Assessment | null>(null)
@@ -132,7 +126,7 @@ export function AssessmentsPage() {
     setSuccessMessage(null)
     const formData = new FormData(event.currentTarget)
     const type = String(formData.get('type') ?? '')
-    if (!isAssessmentType(type)) {
+    if (!isManualAssessmentType(type)) {
       setFormError('Choose a supported assessment type.')
       return
     }
@@ -193,14 +187,26 @@ export function AssessmentsPage() {
     {
       key: 'title',
       header: 'Assessment',
-      render: (assessment) => (
-        <div>
-          <p className="font-medium text-ink">{assessment.title}</p>
-          <p className="mt-1 text-xs capitalize text-muted">
-            {assessment.type}
-          </p>
-        </div>
-      ),
+      render: (assessment) => {
+        const isAutomatic =
+          Boolean(assessment.is_automatic) || assessment.type === 'attendance'
+
+        return (
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="font-medium text-ink">{assessment.title}</p>
+              {isAutomatic ? (
+                <Badge dot={false} variant="info">
+                  Automatic
+                </Badge>
+              ) : null}
+            </div>
+            <p className="mt-1 text-xs capitalize text-muted">
+              {assessment.type}
+            </p>
+          </div>
+        )
+      },
     },
     {
       key: 'max_score',
@@ -218,35 +224,52 @@ export function AssessmentsPage() {
       key: 'actions',
       header: 'Actions',
       className: 'whitespace-nowrap',
-      render: (assessment) => (
-        <div className="flex items-center gap-1">
-          <Link
-            className="inline-flex min-h-8 items-center rounded-control border border-line bg-surface px-3 text-xs font-medium text-ink hover:bg-canvas"
-            to={`/assessments/${assessment.id}/scores`}
-          >
-            Scores
-          </Link>
-          <Button
-            size="sm"
-            type="button"
-            variant="ghost"
-            onClick={() => openEditForm(assessment)}
-          >
-            Edit
-          </Button>
-          <Button
-            size="sm"
-            type="button"
-            variant="ghost"
-            onClick={() => {
-              setDeleteError(null)
-              setDeleteTarget(assessment)
-            }}
-          >
-            Delete
-          </Button>
-        </div>
-      ),
+      render: (assessment) => {
+        const isAutomatic =
+          Boolean(assessment.is_automatic) || assessment.type === 'attendance'
+
+        if (isAutomatic) {
+          return (
+            <span className="text-xs text-muted">
+              Calculated from attendance
+            </span>
+          )
+        }
+
+        return (
+          <div className="flex items-center gap-1">
+            <Link
+              className="inline-flex min-h-8 items-center rounded-control border border-line bg-surface px-3 text-xs font-medium text-ink hover:bg-canvas"
+              to={`/assessments/${assessment.id}/scores`}
+            >
+              Scores
+            </Link>
+            {canManageManualAssessments ? (
+              <>
+                <Button
+                  size="sm"
+                  type="button"
+                  variant="ghost"
+                  onClick={() => openEditForm(assessment)}
+                >
+                  Edit
+                </Button>
+                <Button
+                  size="sm"
+                  type="button"
+                  variant="ghost"
+                  onClick={() => {
+                    setDeleteError(null)
+                    setDeleteTarget(assessment)
+                  }}
+                >
+                  Delete
+                </Button>
+              </>
+            ) : null}
+          </div>
+        )
+      },
     },
   ]
 
@@ -323,13 +346,15 @@ export function AssessmentsPage() {
               </Select>
             </FormField>
           </div>
-          <Button
-            disabled={offeringId === null || offerings.isLoading}
-            type="button"
-            onClick={openCreateForm}
-          >
-            Create assessment
-          </Button>
+          {canManageManualAssessments ? (
+            <Button
+              disabled={offeringId === null || offerings.isLoading}
+              type="button"
+              onClick={openCreateForm}
+            >
+              Create assessment
+            </Button>
+          ) : null}
         </div>
         {selectedOffering && (
           <p className="mt-3 text-xs text-muted">
@@ -338,7 +363,9 @@ export function AssessmentsPage() {
         )}
         {offerings.data?.data.length === 0 && (
           <p className="mt-3 text-sm text-muted">
-            No course offerings are available.
+            {isTeacher
+              ? 'No course offerings are currently assigned to your teacher account.'
+              : 'No course offerings are available.'}
           </p>
         )}
       </Card>

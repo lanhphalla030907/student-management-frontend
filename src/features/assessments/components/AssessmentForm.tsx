@@ -4,7 +4,11 @@ import { Card } from '../../../components/ui/Card'
 import { FormField } from '../../../components/ui/FormField'
 import { Input } from '../../../components/ui/Input'
 import { Select } from '../../../components/ui/Select'
-import type { Assessment, AssessmentType } from '../types'
+import {
+  isManualAssessmentType,
+  MANUAL_ASSESSMENT_TYPE_OPTIONS,
+} from '../assessment-types'
+import type { Assessment } from '../types'
 
 interface AssessmentFormProps {
   assessment: Assessment | null
@@ -20,16 +24,6 @@ function fieldError(
 ): string | undefined {
   return fieldErrors[field]?.join(' ')
 }
-
-const assessmentTypes: Array<{ value: AssessmentType; label: string }> = [
-  { value: 'attendance', label: 'Attendance' },
-  { value: 'assignment', label: 'Assignment' },
-  { value: 'quiz', label: 'Quiz' },
-  { value: 'midterm', label: 'Midterm' },
-  { value: 'final', label: 'Final' },
-  { value: 'participation', label: 'Participation' },
-  { value: 'other', label: 'Other' },
-]
 
 export function AssessmentForm({
   assessment,
@@ -71,7 +65,11 @@ export function AssessmentForm({
           label="Type"
         >
           <Select
-            defaultValue={assessment?.type ?? ''}
+            defaultValue={
+              assessment && isManualAssessmentType(assessment.type)
+                ? assessment.type
+                : ''
+            }
             id="assessment-type"
             invalid={Boolean(fieldError(fieldErrors, 'type'))}
             name="type"
@@ -80,7 +78,7 @@ export function AssessmentForm({
             <option value="" disabled>
               Select an assessment type
             </option>
-            {assessmentTypes.map((type) => (
+            {MANUAL_ASSESSMENT_TYPE_OPTIONS.map((type) => (
               <option key={type.value} value={type.value}>
                 {type.label}
               </option>

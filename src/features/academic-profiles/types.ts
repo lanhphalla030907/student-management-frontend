@@ -65,10 +65,6 @@ export interface StudentAcademicProfileData {
   current_enrollments: StudentAcademicProfileCurrentEnrollment[]
 }
 
-export interface StudentAcademicProfileResponse {
-  data: StudentAcademicProfileData
-}
-
 export interface UpdateStudentAcademicProfileInput {
   admission_date: string | null
   student_type: StudentType | null
@@ -77,7 +73,7 @@ export interface UpdateStudentAcademicProfileInput {
 
 export interface UpdateStudentAcademicProfileFormValues {
   admission_date: string
-  student_type: StudentType
+  student_type: StudentType | ''
   graduation_date: string
 }
 

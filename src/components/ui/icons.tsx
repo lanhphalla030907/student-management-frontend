@@ -196,3 +196,87 @@ export function LogoutIcon(props: IconProps) {
     </IconBase>
   )
 }
+
+export function SearchIcon(props: IconProps) {
+  return (
+    <IconBase {...props}>
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z"
+      />
+    </IconBase>
+  )
+}
+
+export function BellIcon(props: IconProps) {
+  return (
+    <IconBase {...props}>
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M15 17h5l-1.4-1.4A2 2 0 0118 14.2V11a6 6 0 10-12 0v3.2c0 .53-.21 1.04-.59 1.41L4 17h5m6 0a3 3 0 11-6 0h6z"
+      />
+    </IconBase>
+  )
+}
+
+export function CheckCircleIcon(props: IconProps) {
+  return (
+    <IconBase {...props}>
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
+      />
+    </IconBase>
+  )
+}
+
+export function ClockIcon(props: IconProps) {
+  return (
+    <IconBase {...props}>
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M12 6v6l4 2m6-2a9 9 0 11-18 0 9 9 0 0118 0z"
+      />
+    </IconBase>
+  )
+}
+
+export function AwardIcon(props: IconProps) {
+  return (
+    <IconBase {...props}>
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M12 15a5 5 0 100-10 5 5 0 000 10zm-3.5-1.1L7 21l5-2.5L17 21l-1.5-7.1"
+      />
+    </IconBase>
+  )
+}
+
+export function TrendingUpIcon(props: IconProps) {
+  return (
+    <IconBase {...props}>
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M3 17l6-6 4 4 8-8m0 0h-5m5 0v5"
+      />
+    </IconBase>
+  )
+}
+
+export function PrintIcon(props: IconProps) {
+  return (
+    <IconBase {...props}>
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M6 9V3h12v6M6 18H4a1 1 0 01-1-1v-5a1 1 0 011-1h16a1 1 0 011 1v5a1 1 0 01-1 1h-2M6 14h12v7H6v-7z"
+      />
+    </IconBase>
+  )
+}

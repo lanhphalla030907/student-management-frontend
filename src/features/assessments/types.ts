@@ -1,11 +1,12 @@
-export type AssessmentType =
-  | 'attendance'
+export type ManualAssessmentType =
   | 'assignment'
   | 'quiz'
   | 'midterm'
   | 'final'
   | 'participation'
   | 'other'
+
+export type AssessmentType = ManualAssessmentType | 'attendance'
 
 export interface AssessmentCourseOffering {
   id: number | null
@@ -27,6 +28,8 @@ export interface Assessment {
   id: number
   title: string
   type: AssessmentType
+  automatic_source?: string | null
+  is_automatic?: boolean
   max_score: string
   weight: string
   description: string | null
@@ -37,7 +40,7 @@ export interface Assessment {
 
 export interface AssessmentInput {
   title: string
-  type: AssessmentType
+  type: ManualAssessmentType
   max_score: string
   weight: string
   description: string | null
@@ -91,6 +94,23 @@ export interface AssessmentScoreInput {
 export interface UpdateAssessmentScoreInput {
   score?: string
   remarks?: string | null
+}
+
+export interface AssessmentScoreBatchItemInput {
+  enrollment_id: number
+  score: string
+  remarks: string | null
+}
+
+export interface AssessmentScoreBatchError {
+  enrollment_id: number
+  message: string
+}
+
+export interface AssessmentScoreBatchResult {
+  created: AssessmentScore[]
+  updated: AssessmentScore[]
+  errors: AssessmentScoreBatchError[]
 }
 
 export interface AssessmentScoresResponse {

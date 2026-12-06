@@ -5,7 +5,9 @@ import { canAccessRoute } from '../../features/auth/role-access'
 import type { UserRole } from '../../features/auth/types'
 import type { IconProps } from '../ui/icons'
 import {
+  AcademicPeriodsIcon,
   AttendanceIcon,
+  AwardIcon,
   ClassGroupsIcon,
   CourseOfferingsIcon,
   CoursesIcon,
@@ -15,6 +17,7 @@ import {
   ParentPortalIcon,
   StudentsIcon,
   TeachersIcon,
+  TrendingUpIcon,
 } from '../ui/icons'
 
 export interface NavItem {
@@ -102,13 +105,26 @@ export const navGroups: NavGroup[] = [
         to: '/academic-periods',
         label: 'Academic periods',
         permission: 'academicPeriods',
-        icon: ClassGroupsIcon,
+        icon: AcademicPeriodsIcon,
       },
       {
         to: '/assessments',
         label: 'Assessments',
+        teacherLabel: 'Assigned assessments',
         permission: 'assessments',
-        icon: CourseOfferingsIcon,
+        icon: AwardIcon,
+      },
+      {
+        to: '/rankings',
+        label: 'Rankings',
+        permission: 'rankings',
+        icon: TrendingUpIcon,
+      },
+      {
+        to: '/honor-roll',
+        label: 'Honor Roll',
+        permission: 'rankings',
+        icon: AwardIcon,
       },
       {
         to: '/enrollments',

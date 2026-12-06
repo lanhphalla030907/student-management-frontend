@@ -4,6 +4,8 @@ import type {
   AssessmentInput,
   AssessmentListResponse,
   AssessmentScore,
+  AssessmentScoreBatchItemInput,
+  AssessmentScoreBatchResult,
   AssessmentScoreInput,
   AssessmentScoresResponse,
   UpdateAssessmentScoreInput,
@@ -77,6 +79,57 @@ export function getAssessmentScores(
   )
 }
 
+export function updateAssessmentScore(
+  scoreId: number,
+  input: UpdateAssessmentScoreInput,
+): Promise<AssessmentScore> {
+  return apiRequest<AssessmentScore>(`assessment-scores/${scoreId}`, {
+    method: 'PATCH',
+    body: input,
+  })
+}
+
+export async function getAllAssessmentScores(
+  assessmentId: number,
+  signal?: AbortSignal,
+): Promise<AssessmentScore[]> {
+  const perPage = 100
+  const firstPage = await getAssessmentScores(
+    assessmentId,
+    { page: 1, perPage },
+    signal,
+  )
+  const scores = [...firstPage.data]
+  const lastPage = firstPage.pagination.last_page
+
+  for (let page = 2; page <= lastPage; page += 1) {
+    if (signal?.aborted) {
+      break
+    }
+    const nextPage = await getAssessmentScores(
+      assessmentId,
+      { page, perPage },
+      signal,
+    )
+    scores.push(...nextPage.data)
+  }
+
+  return scores
+}
+
+export function batchSaveAssessmentScores(
+  assessmentId: number,
+  items: AssessmentScoreBatchItemInput[],
+): Promise<AssessmentScoreBatchResult> {
+  return apiRequest<AssessmentScoreBatchResult>(
+    `assessments/${assessmentId}/scores/batch`,
+    {
+      method: 'POST',
+      body: { items },
+    },
+  )
+}
+
 export function createAssessmentScore(
   assessmentId: number,
   input: AssessmentScoreInput,
@@ -88,14 +141,4 @@ export function createAssessmentScore(
       body: input,
     },
   )
-}
-
-export function updateAssessmentScore(
-  scoreId: number,
-  input: UpdateAssessmentScoreInput,
-): Promise<AssessmentScore> {
-  return apiRequest<AssessmentScore>(`assessment-scores/${scoreId}`, {
-    method: 'PATCH',
-    body: input,
-  })
 }

@@ -1,4 +1,6 @@
 export interface ClassGroupListQuery {
+  academicYearId?: number | null
+  enabled?: boolean
   page: number
   perPage: number
 }
