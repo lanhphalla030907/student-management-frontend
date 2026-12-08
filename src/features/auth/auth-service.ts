@@ -36,6 +36,10 @@ function parseCurrentUser(value: unknown): AuthUser {
     name: value.name,
     email: value.email,
     role: isUserRole(value.role) ? value.role : null,
+    teacher_id:
+      value.teacher_id !== null && value.teacher_id !== undefined
+        ? Number(value.teacher_id)
+        : null,
   }
 }
 

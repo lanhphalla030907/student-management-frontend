@@ -11,7 +11,6 @@ import {
 } from '../../../components/ui/Feedback'
 import { PageHeader } from '../../../components/ui/PageHeader'
 import { Select } from '../../../components/ui/Select'
-import { PrintIcon } from '../../../components/ui/icons'
 import {
   useAcademicYearTerms,
   useAcademicYears,
@@ -31,6 +30,7 @@ import type {
   ClassGroupRankingQuery,
 } from '../types'
 import { useHonorRollStudentDetails } from '../hooks/useHonorRollPhotos'
+import { generateHonorRollPDF } from '../hooks/honor-roll-pdf' // 
 
 type HonorRollMode = 'annual' | 'semester'
 
@@ -186,6 +186,18 @@ export function HonorRollPage() {
   const className =
     ranking.data?.data.class_group.name ?? selectedClassGroup?.name ?? '—'
 
+  // 👈 Handle the PDF Download
+  const handleDownloadPDF = async () => {
+    await generateHonorRollPDF(
+      selection.recipients,
+      details,
+      className,
+      printDate,
+      '/school-branding/atb-school-logo.png',
+      '/school-branding/moeys-logo.png'
+    )
+  }
+
   return (
     <div className="space-y-6">
       <div className="no-print">
@@ -193,11 +205,14 @@ export function HonorRollPage() {
           actions={
             <Button
               disabled={selection.recipients.length === 0}
-              onClick={() => window.print()}
+              onClick={handleDownloadPDF}
               variant="secondary"
             >
-              <PrintIcon className="size-4" />
-              Print Honor Roll
+              {/* Download Icon */}
+              <svg className="size-4 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+              </svg>
+              Download PDF
             </Button>
           }
           description="Recognize the top-performing students in each class with a polished academic award board."

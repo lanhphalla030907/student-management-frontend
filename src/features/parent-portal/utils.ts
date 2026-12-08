@@ -1,5 +1,6 @@
 import type { AttendanceStatus } from '../attendance/types'
 import type {
+  ParentAssessment,
   ParentAttendanceFilterState,
   ParentAttendanceFilters,
   ParentAttendanceHistoryResponse,
@@ -7,7 +8,17 @@ import type {
   ParentAttendanceStatisticsFilters,
   ParentAttendanceStatisticsResponse,
   ParentChild,
+  ParentChildClassGroup,
+  ParentChildAcademicYear,
+  ParentCourseOffering,
+  ParentFeeStructure,
+  ParentFinalGrade,
+  ParentGradesQuery,
+  ParentGradesResponse,
+  ParentGuardian,
+  ParentInvoice,
   ParentPagination,
+  ParentPayment,
 } from './types'
 
 export type ParentApiErrorKind =
@@ -105,7 +116,7 @@ export function resolveParentChildSelection(
     return selected
   }
 
-  return children.length === 1 ? children[0] : null
+  return children[0]
 }
 
 export function buildParentChildrenPath(page: number, perPage: number): string {
@@ -115,6 +126,21 @@ export function buildParentChildrenPath(page: number, perPage: number): string {
   })
 
   return `parent/me/students?${params.toString()}`
+}
+
+export function buildParentAcademicProfilePath(childId: number): string {
+  return `/parent/me/students/${childId}/academic-profile`
+}
+
+export function buildParentEmergencyContactsPath(childId: number): string {
+  return `/parent/me/students/${childId}/emergency-contacts`
+}
+
+export function buildParentEmergencyContactPath(
+  childId: number,
+  contactId: number,
+): string {
+  return `/parent/me/students/${childId}/emergency-contacts/${contactId}`
 }
 
 /**
@@ -371,4 +397,411 @@ export function getParentHistoryTotal(
 
 export function getParentPaginationTotal(pagination: ParentPagination): number {
   return pagination.total
+}
+
+export function buildParentCourseOfferingsPath(childId: number): string {
+  return `parent/me/students/${childId}/course-offerings`
+}
+
+export function buildParentAssessmentsPath(childId: number): string {
+  return `parent/me/students/${childId}/assessments`
+}
+
+/**
+ * The grades endpoint is the only academic-performance endpoint that accepts a
+ * filter. Only the supported `academic_year_id` is written, and pagination is
+ * always sent. An empty filter set never produces a stray question mark.
+ */
+export function buildParentGradesPath(query: ParentGradesQuery): string {
+  const params = new URLSearchParams({
+    page: String(query.page),
+    per_page: String(query.perPage),
+  })
+
+  if (query.academicYearId !== undefined) {
+    params.set('academic_year_id', String(query.academicYearId))
+  }
+
+  return `parent/me/students/${query.childId}/grades?${params.toString()}`
+}
+
+export function buildParentFeeStructuresPath(
+  childId: number,
+  page: number,
+  perPage: number,
+): string {
+  const params = new URLSearchParams({
+    page: String(page),
+    per_page: String(perPage),
+  })
+
+  return `parent/me/students/${childId}/fee-structures?${params.toString()}`
+}
+
+export function buildParentInvoicesPath(
+  childId: number,
+  page: number,
+  perPage: number,
+): string {
+  const params = new URLSearchParams({
+    page: String(page),
+    per_page: String(perPage),
+  })
+
+  return `parent/me/students/${childId}/invoices?${params.toString()}`
+}
+
+export function buildParentInvoicePath(
+  childId: number,
+  invoiceId: number,
+): string {
+  return `parent/me/students/${childId}/invoices/${invoiceId}`
+}
+
+export function buildParentPaymentsPath(
+  childId: number,
+  page: number,
+  perPage: number,
+): string {
+  const params = new URLSearchParams({
+    page: String(page),
+    per_page: String(perPage),
+  })
+
+  return `parent/me/students/${childId}/payments?${params.toString()}`
+}
+
+export function buildParentOutstandingBalancePath(childId: number): string {
+  return `parent/me/students/${childId}/outstanding-balance`
+}
+
+export function buildParentCourseOfferingsKey(
+  childId: number | null,
+  retryCount: number,
+): string {
+  return JSON.stringify(['parent-course-offerings', childId, retryCount])
+}
+
+export function buildParentAssessmentsKey(
+  childId: number | null,
+  retryCount: number,
+): string {
+  return JSON.stringify(['parent-assessments', childId, retryCount])
+}
+
+export function buildParentGradesKey(
+  childId: number | null,
+  academicYearId: number | undefined,
+  page: number,
+  perPage: number,
+  retryCount: number,
+): string {
+  return JSON.stringify([
+    'parent-grades',
+    childId,
+    academicYearId ?? null,
+    page,
+    perPage,
+    retryCount,
+  ])
+}
+
+export function buildParentFeeStructuresKey(
+  childId: number | null,
+  page: number,
+  perPage: number,
+  retryCount: number,
+): string {
+  return JSON.stringify([
+    'parent-fee-structures',
+    childId,
+    page,
+    perPage,
+    retryCount,
+  ])
+}
+
+export function buildParentInvoicesKey(
+  childId: number | null,
+  page: number,
+  perPage: number,
+  retryCount: number,
+): string {
+  return JSON.stringify(['parent-invoices', childId, page, perPage, retryCount])
+}
+
+export function buildParentInvoiceKey(
+  childId: number | null,
+  invoiceId: number | null,
+  retryCount: number,
+): string {
+  return JSON.stringify(['parent-invoice', childId, invoiceId, retryCount])
+}
+
+export function buildParentPaymentsKey(
+  childId: number | null,
+  page: number,
+  perPage: number,
+  retryCount: number,
+): string {
+  return JSON.stringify(['parent-payments', childId, page, perPage, retryCount])
+}
+
+export function buildParentOutstandingBalanceKey(
+  childId: number | null,
+  retryCount: number,
+): string {
+  return JSON.stringify(['parent-outstanding-balance', childId, retryCount])
+}
+
+export type ParentGradeVariant = 'success' | 'warning' | 'neutral'
+
+export interface ParentGradeDisplay {
+  /** The exact value to render. Never a fabricated zero for incomplete work. */
+  value: string
+  isComplete: boolean
+  label: string
+  variant: ParentGradeVariant
+  detail: string
+}
+
+/**
+ * Distinguish a real final grade (including a legitimate "0.00") from an
+ * incomplete result. An incomplete result renders an em dash and is never shown
+ * as zero.
+ */
+export function toParentGradeDisplay(grade: ParentFinalGrade): ParentGradeDisplay {
+  const isComplete = grade.is_complete && grade.final_grade !== null;
+
+  if (isComplete) {
+    return {
+      value: grade.final_grade as string,
+      isComplete: true,
+      label: 'Complete',
+      variant: 'success',
+      detail: `Total weight ${grade.total_weight}`,
+    };
+  }
+
+  const missingCount = grade.missing_assessment_ids.length;
+
+  return {
+    value: '—',
+    isComplete: false,
+    label: 'Incomplete',
+    variant: 'warning',
+    detail:
+      missingCount > 0
+        ? `${missingCount} assessment${missingCount === 1 ? '' : 's'} still missing`
+        : 'Final grade not yet available',
+  };
+}
+
+export type ParentScoreVariant = 'info' | 'neutral'
+
+export interface ParentScoreDisplay {
+  /** The exact score to render, or an em dash when no result is recorded. */
+  value: string
+  isMissing: boolean
+  label: string
+  variant: ParentScoreVariant
+}
+
+/**
+ * A recorded score of "0.00" is a real result and is shown verbatim. A null
+ * score is missing and renders an em dash, never zero.
+ */
+export function toParentScoreDisplay(score: string | null): ParentScoreDisplay {
+  if (score === null) {
+    return { value: '—', isMissing: true, label: 'No score', variant: 'neutral' };
+  }
+
+  return { value: score, isMissing: false, label: 'Recorded', variant: 'info' };
+}
+
+export function isParentCourseOfferingsEmpty(
+  offerings: readonly ParentCourseOffering[],
+): boolean {
+  return offerings.length === 0;
+}
+
+export function isParentAssessmentsEmpty(
+  assessments: readonly ParentAssessment[],
+): boolean {
+  return assessments.length === 0;
+}
+
+export function isParentGradesEmpty(response: ParentGradesResponse): boolean {
+  return response.data.length === 0;
+}
+
+export function formatAssessmentType(type: string): string {
+  if (!type) {
+    return 'Assessment';
+  }
+
+  return type.charAt(0).toUpperCase() + type.slice(1);
+}
+
+export interface ParentCourseOfferingView {
+  enrollmentId: number
+  enrollmentStatus: string
+  enrolledAt: string | null
+  courseTitle: string
+  courseCode: string | null
+  classGroup: string | null
+  academicYear: string | null
+  term: string | null
+}
+
+/**
+ * Map a parent-safe course offering to the exact fields the list renders. No
+ * student identity or teacher data is carried through.
+ */
+export function toParentCourseOfferingView(
+  offering: ParentCourseOffering,
+): ParentCourseOfferingView {
+  const detail = offering.course_offering;
+
+  return {
+    enrollmentId: offering.enrollment_id,
+    enrollmentStatus: offering.enrollment_status,
+    enrolledAt: offering.enrolled_at,
+    courseTitle: detail?.course?.title ?? 'Course unavailable',
+    courseCode: detail?.course?.code ?? null,
+    classGroup: detail?.class_group?.name ?? null,
+    academicYear: detail?.academic_year ?? null,
+    term: detail?.term ?? null,
+  };
+}
+
+export function isParentFeeStructuresEmpty(
+  structures: readonly ParentFeeStructure[],
+): boolean {
+  return structures.length === 0;
+}
+
+export function isParentInvoicesEmpty(
+  invoices: readonly ParentInvoice[],
+): boolean {
+  return invoices.length === 0;
+}
+
+export function isParentPaymentsEmpty(
+  payments: readonly ParentPayment[],
+): boolean {
+  return payments.length === 0;
+}
+
+export function formatMoney(amount: string | null, currency: string): string {
+  if (amount === null) {
+    return '—';
+  }
+
+  return new Intl.NumberFormat('en-US', {
+    style: 'currency',
+    currency,
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(Number(amount));
+}
+
+export type ParentBadgeVariant = 'neutral' | 'info' | 'success' | 'warning' | 'danger'
+
+export function invoiceStatusVariant(status: string): ParentBadgeVariant {
+  switch (status) {
+    case 'paid':
+      return 'success';
+    case 'partially_paid':
+      return 'warning';
+    case 'overdue':
+      return 'danger';
+    case 'unpaid':
+      return 'info';
+    default:
+      return 'neutral';
+  }
+}
+
+export function effectiveStatusVariant(status: string): ParentBadgeVariant {
+  switch (status) {
+    case 'paid':
+      return 'success';
+    case 'overdue':
+      return 'danger';
+    case 'partially_paid':
+      return 'warning';
+    default:
+      return 'neutral';
+  }
+}
+
+export type ParentMoneyVariant = 'positive' | 'negative' | 'neutral';
+
+export interface ParentMoneyDisplay {
+  value: string
+  label: string
+  variant: ParentMoneyVariant
+}
+
+export function toOutstandingBalanceDisplay(
+  balance: string,
+): ParentMoneyDisplay {
+  const isNegative = bccomp(balance, '0.00', 2) > 0;
+
+  return {
+    value: balance,
+    label: isNegative ? 'Outstanding' : 'Paid',
+    variant: isNegative ? 'negative' : 'neutral',
+  };
+}
+
+function bccomp(
+  left: string,
+  right: string,
+  precision: number,
+): number {
+  const scale = 10 ** precision;
+  const l = Math.round(Number(left) * scale);
+  const r = Math.round(Number(right) * scale);
+
+  if (l > r) {
+    return 1;
+  }
+  if (l < r) {
+    return -1;
+  }
+
+  return 0;
+}
+
+export function buildParentStudentPath(studentId: number): string {
+  return `parent/me/students/${studentId}`;
+}
+
+export function buildParentStudentKey(
+  studentId: number | null,
+  retryCount: number,
+): string {
+  return JSON.stringify(['parent-student', studentId, retryCount]);
+}
+
+export const PARENT_STUDENT_GENDER_OPTIONS: ReadonlyArray<{
+  value: string
+  label: string
+}> = [
+  { value: 'male', label: 'Male' },
+  { value: 'female', label: 'Female' },
+  { value: 'other', label: 'Other' },
+]
+
+export function buildParentGuardiansPath(childId: number): string {
+  return `/parent/me/students/${childId}/parents`
+}
+
+export function buildParentGuardiansKey(
+  childId: number | null,
+  retryCount: number,
+): string {
+  return JSON.stringify(['parent-guardians', childId, retryCount])
 }

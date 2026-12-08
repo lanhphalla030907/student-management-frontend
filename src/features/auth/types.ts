@@ -5,6 +5,7 @@ export interface AuthUser {
   name: string
   email: string
   role: UserRole | null
+  teacher_id: number | null
 }
 
 export interface LoginCredentials {

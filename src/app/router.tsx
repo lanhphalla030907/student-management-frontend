@@ -19,6 +19,9 @@ import { EnrollmentsPage } from '../features/enrollments/pages/EnrollmentsPage'
 import { TeachersPage } from '../features/teachers/pages/TeachersPage'
 import { AttendancePage } from '../features/attendance/pages/AttendancePage'
 import { ParentAttendancePage } from '../features/parent-portal/pages/ParentAttendancePage'
+import { ParentAcademicPerformancePage } from '../features/parent-portal/pages/ParentAcademicPerformancePage'
+import { ParentDashboardPage } from '../features/parent-portal/pages/ParentDashboardPage'
+import { ParentFinancePage } from '../features/parent-portal/pages/ParentFinancePage'
 import { AcademicPeriodsPage } from '../features/academic-periods/pages/AcademicPeriodsPage'
 import { StudentDetailPage } from '../features/students/pages/StudentDetailPage'
 import { AssessmentsPage } from '../features/assessments/pages/AssessmentsPage'
@@ -37,6 +40,12 @@ import { PaymentsPage } from '../features/payments/pages/PaymentsPage'
 import { PaymentDetailPage } from '../features/payments/pages/PaymentDetailPage'
 import { FinancialReportsPage } from '../features/financial-reports/pages/FinancialReportsPage'
 import { FinancialDashboardPage } from '../features/financial-reports/pages/FinancialDashboardPage'
+import { TimetablePage } from '../features/timetable/pages/TimetablePage'
+import { ParentAnnouncementsPage, ParentAnnouncementDetailPage } from '../features/parent-portal/pages/ParentAnnouncementsPage'
+import { ParentSchoolEventsPage, ParentSchoolEventDetailPage } from '../features/parent-portal/pages/ParentSchoolEventsPage'
+import { AnnouncementsPage } from '../features/announcements/pages/AnnouncementsPage'
+import { SchoolEventsPage } from '../features/school-events/pages/SchoolEventsPage'
+import { SchoolEventDetailPage } from '../features/school-events/pages/SchoolEventDetailPage'
 
 export const router = createBrowserRouter([
   {
@@ -116,8 +125,36 @@ export const router = createBrowserRouter([
             element: <RequireRole route="parentPortal" />,
             children: [
               {
+                path: 'parent/dashboard',
+                element: <ParentDashboardPage />,
+              },
+              {
                 path: 'parent/attendance',
                 element: <ParentAttendancePage />,
+              },
+              {
+                path: 'parent/academic-performance',
+                element: <ParentAcademicPerformancePage />,
+              },
+              {
+                path: 'parent/finance',
+                element: <ParentFinancePage />,
+              },
+              {
+                path: 'parent/announcements',
+                element: <ParentAnnouncementsPage />,
+              },
+              {
+                path: 'parent/announcements/:id',
+                element: <ParentAnnouncementDetailPage />,
+              },
+              {
+                path: 'parent/school-events',
+                element: <ParentSchoolEventsPage />,
+              },
+              {
+                path: 'parent/school-events/:id',
+                element: <ParentSchoolEventDetailPage />,
               },
             ],
           },
@@ -148,6 +185,14 @@ export const router = createBrowserRouter([
           {
             element: <RequireRole route="academicPeriods" />,
             children: [{ path: 'academic-periods', element: <AcademicPeriodsPage /> }],
+          },
+          {
+            element: <RequireRole route="academicPeriods" />,
+            children: [
+              { path: 'school-events', element: <SchoolEventsPage /> },
+              { path: 'school-events/:id', element: <SchoolEventDetailPage /> },
+              { path: 'announcements', element: <AnnouncementsPage /> },
+            ],
           },
           {
             element: <RequireRole route="rankings" />,
@@ -182,6 +227,10 @@ export const router = createBrowserRouter([
                 element: <FinancialReportsPage />,
               },
             ],
+          },
+          {
+            element: <RequireRole route="timetable" />,
+            children: [{ path: 'timetable', element: <TimetablePage /> }],
           },
         ],
       },

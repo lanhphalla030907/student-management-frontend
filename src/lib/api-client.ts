@@ -96,7 +96,9 @@ export async function apiRequest<T>(
     headers.set('Authorization', `Bearer ${token}`)
   }
   if (options.body !== undefined && !headers.has('Content-Type')) {
-    headers.set('Content-Type', 'application/json')
+    if (!(options.body instanceof FormData)) {
+      headers.set('Content-Type', 'application/json')
+    }
   }
 
   const url = `${baseUrl.replace(/\/+$/, '')}/${path.replace(/^\/+/, '')}`
@@ -104,7 +106,11 @@ export async function apiRequest<T>(
     ...options,
     headers,
     body:
-      options.body === undefined ? undefined : JSON.stringify(options.body),
+      options.body === undefined
+        ? undefined
+        : options.body instanceof FormData
+          ? options.body
+          : JSON.stringify(options.body),
   })
   const responseText = await response.text()
   let data: unknown

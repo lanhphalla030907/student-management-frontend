@@ -280,3 +280,11 @@ export function PrintIcon(props: IconProps) {
     </IconBase>
   )
 }
+
+export function PlusIcon(props: IconProps) {
+  return (
+    <IconBase {...props}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
+    </IconBase>
+  )
+}

@@ -15,6 +15,7 @@ export type RoutePermission =
   | 'assessments'
   | 'rankings'
   | 'financialManagement'
+  | 'timetable'
 
 export const routeRolePermissions: Record<
   RoutePermission,
@@ -34,6 +35,7 @@ export const routeRolePermissions: Record<
   assessments: ['admin', 'teacher'],
   rankings: ['admin', 'teacher'],
   financialManagement: ['admin'],
+  timetable: ['admin', 'teacher'],
 }
 
 export function canAccessRoute(

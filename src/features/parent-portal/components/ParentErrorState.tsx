@@ -5,7 +5,18 @@ interface ParentErrorStateProps {
   kind: ParentApiErrorKind
   message: string | null
   onRetry: () => void
-  resource: 'children' | 'statistics' | 'history'
+  resource:
+    | 'children'
+    | 'statistics'
+    | 'history'
+    | 'course-offerings'
+    | 'assessments'
+    | 'grades'
+    | 'fee-structures'
+    | 'invoices'
+    | 'invoice'
+    | 'payments'
+    | 'outstanding-balance'
   childName?: string | null
 }
 
@@ -13,6 +24,14 @@ const resourceLabels = {
   children: 'Linked children',
   statistics: 'Attendance statistics',
   history: 'Attendance history',
+  'course-offerings': 'Course offerings',
+  assessments: 'Assessment results',
+  grades: 'Final grades',
+  'fee-structures': 'Fee structures',
+  invoices: 'Invoices',
+  invoice: 'Invoice',
+  payments: 'Payments',
+  'outstanding-balance': 'Outstanding balance',
 }
 
 export function ParentErrorState({
